@@ -660,16 +660,11 @@ export default class DungeonScene extends Phaser.Scene {
       }
     };
 
-    const onRebootTrigger = () => {
-      this.rebootAtCheckpoint();
-    };
-
     this.registry.events.on('changedata-attempts', onAttemptsChange);
     this.registry.events.on('changedata-committedLevels', onCommittedChange);
     this.registry.events.on('changedata-currentLevel', onLevelChange);
     this.registry.events.on('changedata-inputLocked', onInputLockChange);
     this.registry.events.on('changedata-isPaused', onPausedChange);
-    this.registry.events.on('changedata-rebootCounter', onRebootTrigger);
 
     this.events.once('shutdown', () => {
       this.registry.events.off('changedata-attempts', onAttemptsChange);
@@ -677,7 +672,6 @@ export default class DungeonScene extends Phaser.Scene {
       this.registry.events.off('changedata-currentLevel', onLevelChange);
       this.registry.events.off('changedata-inputLocked', onInputLockChange);
       this.registry.events.off('changedata-isPaused', onPausedChange);
-      this.registry.events.off('changedata-rebootCounter', onRebootTrigger);
     });
   }
 
@@ -825,19 +819,6 @@ export default class DungeonScene extends Phaser.Scene {
         this.player.clearTint();
       },
     });
-  }
-
-  rebootAtCheckpoint() {
-    this.isDead = false;
-    this.hp = MAX_HP;
-    this.game.registry.set('hp', this.hp);
-    this.invulnerableUntil = this.time.now + INVULNERABLE_MS;
-    this.player.clearTint();
-    this.player.setAlpha(1);
-    this.player.setPosition(this.checkpoint.x, this.checkpoint.y);
-    this.player.setVelocity(0, 0);
-    this.teleportBurst.emitParticleAt(this.checkpoint.x, this.checkpoint.y, 20);
-    this.emitHealth();
   }
 
   emitHealth() {

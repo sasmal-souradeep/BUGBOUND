@@ -414,9 +414,22 @@ export default function App() {
   );
 
   const handleReturnToMenu = useCallback(() => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
     destroyPhaser();
     setScreen('menu');
     setSessionId(null);
+    setScore(0);
+    setFinalScore(0);
+    setChallenges([]);
+    setAttempts({});
+    setCurrentLevel(1);
+    setCommittedLevels([]);
+    setHp(3);
+    setMaxHp(3);
+    setNearbyTerminalId(null);
     setActiveTerminalId(null);
     setIsPaused(false);
     setIsGameOver(false);
@@ -427,15 +440,6 @@ export default function App() {
     setCommitToast(null);
     runHealthCheck();
   }, [destroyPhaser, runHealthCheck]);
-
-  const handleRebootCheckpoint = useCallback(() => {
-    setIsGameOver(false);
-    setHp(3);
-    if (gameRef.current) {
-      const current = gameRef.current.registry.get('rebootCounter') || 0;
-      gameRef.current.registry.set('rebootCounter', current + 1);
-    }
-  }, []);
 
   const handleRestartSession = useCallback(() => {
     setIsPaused(false);
@@ -586,10 +590,7 @@ export default function App() {
           )}
 
           {isGameOver && (
-            <GameOver
-              onReboot={handleRebootCheckpoint}
-              onMainMenu={handleReturnToMenu}
-            />
+            <GameOver onMainMenu={handleReturnToMenu} />
           )}
         </div>
       )}

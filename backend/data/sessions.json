@@ -248,5 +248,27 @@
     "createdAt": "2026-12-22T11:32:01.212Z",
     "completedAt": null,
     "lastCommitAt": "2026-12-22T11:33:10.699Z"
+  },
+  "4d0e01f8-c719-4f71-9aa9-371bed8fac01": {
+    "sessionId": "4d0e01f8-c719-4f71-9aa9-371bed8fac01",
+    "playerName": "absiudf",
+    "score": 0,
+    "currentLevel": 1,
+    "committedLevels": [],
+    "status": "active",
+    "attempts": {},
+    "createdAt": "2026-12-22T11:51:43.950Z",
+    "completedAt": null
+  },
+  "4a780bb1-5981-4b64-b959-e195900bbeba": {
+    "sessionId": "4a780bb1-5981-4b64-b959-e195900bbeba",
+    "playerName": "abcd",
+    "score": 0,
+    "currentLevel": 1,
+    "committedLevels": [],
+    "status": "active",
+    "attempts": {},
+    "createdAt": "2026-12-22T11:55:08.900Z",
+    "completedAt": null
   }
 }

@@ -1,7 +1,7 @@
 import React from 'react';
-import { Skull, RotateCcw, Home } from 'lucide-react';
+import { Skull, Home } from 'lucide-react';
 
-export default function GameOver({ onReboot, onMainMenu }) {
+export default function GameOver({ onMainMenu }) {
   return (
     <div
       className="fixed inset-0 z-40 flex items-center justify-center bg-black/82 backdrop-blur-sm p-4"
@@ -18,28 +18,19 @@ export default function GameOver({ onReboot, onMainMenu }) {
             KERNEL PANIC
           </h2>
           <p className="text-xs sm:text-sm text-rose-100/85 leading-relaxed">
-            The corrupted firewall drained your integrity shields. Your active debugging progress
-            is preserved at the last safe checkpoint.
+            The corrupted firewall drained all 3 integrity shields. Return to the main menu to
+            start a new run.
           </p>
         </div>
 
         <div className="flex flex-col gap-2.5 pt-1">
           <button
             type="button"
-            onClick={onReboot}
-            className="w-full flex items-center justify-center gap-2 py-3 px-4 bg-emerald-500 hover:bg-emerald-400 text-[#03120b] font-pixel text-[11px] tracking-wider transition cursor-pointer"
-          >
-            <RotateCcw className="w-4 h-4" />
-            <span>REBOOT CHECKPOINT</span>
-          </button>
-
-          <button
-            type="button"
             onClick={onMainMenu}
-            className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-[#1a0d24] hover:bg-rose-500/20 border border-rose-400/50 text-rose-200 text-xs uppercase tracking-wider font-semibold transition cursor-pointer"
+            className="w-full flex items-center justify-center gap-2 py-3 px-4 bg-rose-500 hover:bg-rose-400 text-[#120612] font-pixel text-[11px] tracking-wider transition cursor-pointer"
           >
             <Home className="w-4 h-4" />
-            <span>Main Menu</span>
+            <span>MAIN MENU</span>
           </button>
         </div>
       </div>

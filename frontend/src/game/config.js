@@ -39,7 +39,6 @@ export function createPhaserGame(parent, initialData = {}) {
   game.registry.set('hp', initialData.hp ?? MAX_HP);
   game.registry.set('inputLocked', Boolean(initialData.inputLocked));
   game.registry.set('isPaused', Boolean(initialData.isPaused));
-  game.registry.set('rebootCounter', 0);
 
   return game;
 }
