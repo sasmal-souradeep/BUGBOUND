@@ -1,0 +1,77 @@
+[
+  {
+    "id": "syntax-01",
+    "title": "The Broken Gate",
+    "category": "syntax",
+    "description": "Sector 01's neon firewall gate won't compile. A corrupted commit left a syntax error in the access check—patch it before the lockdown timer expires.",
+    "question": "Which fix resolves the syntax error so the gate check compiles?",
+    "codeSnippet": "function verifyGate(code) {\n  if (code === \"LAST_COMMIT\" {\n    return true;\n  }\n  return false;\n}",
+    "options": [
+      {
+        "id": "a",
+        "text": "Change === to == inside the if condition"
+      },
+      {
+        "id": "b",
+        "text": "Add the missing closing parenthesis ) after \"LAST_COMMIT\""
+      },
+      {
+        "id": "c",
+        "text": "Replace return true with console.log(true)"
+      }
+    ],
+    "points": 100,
+    "correctOptionId": "b",
+    "explanation": "The if statement is missing its closing parenthesis ')' before '{', causing a SyntaxError before the script can execute."
+  },
+  {
+    "id": "logic-01",
+    "title": "The Drift Loop",
+    "category": "logic",
+    "description": "The mainframe's energy cells are failing silently. The power monitor runs without crashing, yet it never flags depleted nodes—trace the flaw in the condition.",
+    "question": "Which option fixes the logical error so only depleted nodes trigger an alert?",
+    "codeSnippet": "function shouldAlert(powerLevel) {\n  if (powerLevel = 0) {\n    return true;\n  }\n  return false;\n}",
+    "options": [
+      {
+        "id": "a",
+        "text": "Use strict equality (powerLevel === 0) instead of assignment (=)"
+      },
+      {
+        "id": "b",
+        "text": "Declare powerLevel as a global variable"
+      },
+      {
+        "id": "c",
+        "text": "Wrap the if block in a try/catch statement"
+      }
+    ],
+    "points": 100,
+    "correctOptionId": "a",
+    "explanation": "A single '=' assigns 0 to powerLevel instead of comparing it. Because 0 is falsy, the condition never runs and shouldAlert always returns false. Using '===' compares the value properly."
+  },
+  {
+    "id": "runtime-01",
+    "title": "The Ghost Pointer",
+    "category": "runtime",
+    "description": "When an anonymous runner enters the terminal without a profile badge, the identity scanner crashes mid-execution. Stop the runtime error before the trace locks you out.",
+    "question": "Which fix prevents the TypeError when user is null or undefined?",
+    "codeSnippet": "function getHandle(user) {\n  return user.profile.handle.toUpperCase();\n}",
+    "options": [
+      {
+        "id": "a",
+        "text": "Add a semicolon after user.profile.handle.toUpperCase()"
+      },
+      {
+        "id": "b",
+        "text": "Change function getHandle(user) to const getHandle = user"
+      },
+      {
+        "id": "c",
+        "text": "Use optional chaining with a fallback: return user?.profile?.handle?.toUpperCase() ?? \"UNKNOWN\""
+      }
+    ],
+    "points": 100,
+    "correctOptionId": "c",
+    "explanation": "Reading properties from null or undefined throws a runtime TypeError. Optional chaining (?.) safely returns undefined instead of crashing, and nullish coalescing (??) provides the \"UNKNOWN\" fallback."
+  }
+]
