@@ -73,7 +73,7 @@ export default function LeaderboardModal({
             <div className="text-center py-12 space-y-2">
               <p className="font-pixel text-[11px] text-slate-400">NO COMMITS RECORDED</p>
               <p className="text-xs text-slate-500">
-                Complete all three debugging nodes to claim the #1 rank.
+                Conquer all 10 dungeon floors and push The Last Commit to claim #1.
               </p>
             </div>
           ) : (

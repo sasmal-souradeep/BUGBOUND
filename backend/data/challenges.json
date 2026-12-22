@@ -1,77 +1,427 @@
 [
   {
-    "id": "syntax-01",
-    "title": "The Broken Gate",
+    "id": "l1-syntax-01",
+    "level": 1,
+    "title": "The Unclosed String",
     "category": "syntax",
-    "description": "Sector 01's neon firewall gate won't compile. A corrupted commit left a syntax error in the access check—patch it before the lockdown timer expires.",
-    "question": "Which fix resolves the syntax error so the gate check compiles?",
-    "codeSnippet": "function verifyGate(code) {\n  if (code === \"LAST_COMMIT\" {\n    return true;\n  }\n  return false;\n}",
+    "description": "Your very first ticket in the Intern Cubicle! Someone forgot a quote mark in the welcome banner.",
+    "question": "Which fix makes this snippet run without a SyntaxError?",
+    "codeSnippet": "const greeting = \"Hello Intern;\nconsole.log(greeting);",
     "options": [
-      {
-        "id": "a",
-        "text": "Change === to == inside the if condition"
-      },
-      {
-        "id": "b",
-        "text": "Add the missing closing parenthesis ) after \"LAST_COMMIT\""
-      },
-      {
-        "id": "c",
-        "text": "Replace return true with console.log(true)"
-      }
+      { "id": "a", "text": "Delete console.log(greeting);" },
+      { "id": "b", "text": "Add the missing closing quote \" after Intern" },
+      { "id": "c", "text": "Rename greeting to x" }
     ],
     "points": 100,
     "correctOptionId": "b",
-    "explanation": "The if statement is missing its closing parenthesis ')' before '{', causing a SyntaxError before the script can execute."
+    "explanation": "Strings opened with a double quote (\") must be closed with a matching double quote (\")."
   },
   {
-    "id": "logic-01",
-    "title": "The Drift Loop",
-    "category": "logic",
-    "description": "The mainframe's energy cells are failing silently. The power monitor runs without crashing, yet it never flags depleted nodes—trace the flaw in the condition.",
-    "question": "Which option fixes the logical error so only depleted nodes trigger an alert?",
-    "codeSnippet": "function shouldAlert(powerLevel) {\n  if (powerLevel = 0) {\n    return true;\n  }\n  return false;\n}",
+    "id": "l1-hr-01",
+    "level": 1,
+    "title": "HR Timesheet Ping",
+    "category": "workplace",
+    "description": "It's 4:55 PM on Friday and HR slides into your inbox with an urgent reminder.",
+    "question": "Which reply is the most professional?",
+    "codeSnippet": "FROM: HR Team <hr@bugbound.dev>\nSUBJ: Missing timesheet for Week 1\n\nHi! Your timesheet is still blank. Could you submit it today?",
     "options": [
-      {
-        "id": "a",
-        "text": "Use strict equality (powerLevel === 0) instead of assignment (=)"
-      },
-      {
-        "id": "b",
-        "text": "Declare powerLevel as a global variable"
-      },
-      {
-        "id": "c",
-        "text": "Wrap the if block in a try/catch statement"
-      }
-    ],
-    "points": 100,
-    "correctOptionId": "a",
-    "explanation": "A single '=' assigns 0 to powerLevel instead of comparing it. Because 0 is falsy, the condition never runs and shouldAlert always returns false. Using '===' compares the value properly."
-  },
-  {
-    "id": "runtime-01",
-    "title": "The Ghost Pointer",
-    "category": "runtime",
-    "description": "When an anonymous runner enters the terminal without a profile badge, the identity scanner crashes mid-execution. Stop the runtime error before the trace locks you out.",
-    "question": "Which fix prevents the TypeError when user is null or undefined?",
-    "codeSnippet": "function getHandle(user) {\n  return user.profile.handle.toUpperCase();\n}",
-    "options": [
-      {
-        "id": "a",
-        "text": "Add a semicolon after user.profile.handle.toUpperCase()"
-      },
-      {
-        "id": "b",
-        "text": "Change function getHandle(user) to const getHandle = user"
-      },
-      {
-        "id": "c",
-        "text": "Use optional chaining with a fallback: return user?.profile?.handle?.toUpperCase() ?? \"UNKNOWN\""
-      }
+      { "id": "a", "text": "Ignore it until next Wednesday and hope they forget" },
+      { "id": "b", "text": "Reply: \"Not my job, ask Jira.\"" },
+      { "id": "c", "text": "Reply politely, submit it right away, and set a weekly Friday reminder" }
     ],
     "points": 100,
     "correctOptionId": "c",
-    "explanation": "Reading properties from null or undefined throws a runtime TypeError. Optional chaining (?.) safely returns undefined instead of crashing, and nullish coalescing (??) provides the \"UNKNOWN\" fallback."
+    "explanation": "A quick polite reply, fixing it immediately, and adding a reminder builds trust with HR and keeps payroll on track."
+  },
+  {
+    "id": "l2-logic-01",
+    "level": 2,
+    "title": "Coffee Counter Bug",
+    "category": "logic",
+    "description": "The breakroom tracker adds coffee cups instead of subtracting them when someone takes a mug!",
+    "question": "Which operator fixes remainingCups?",
+    "codeSnippet": "let cups = 5;\nlet taken = 1;\nlet remaining = cups + taken;\n// Expected: 4",
+    "options": [
+      { "id": "a", "text": "Change + to - so remaining = cups - taken" },
+      { "id": "b", "text": "Change + to * so remaining = cups * taken" },
+      { "id": "c", "text": "Set taken = 100" }
+    ],
+    "points": 100,
+    "correctOptionId": "a",
+    "explanation": "Subtracting taken cups from cups gives 4 instead of 6."
+  },
+  {
+    "id": "l2-hr-01",
+    "level": 2,
+    "title": "Daily Standup Update",
+    "category": "workplace",
+    "description": "You're stuck on a login bug and it's your turn in the 10 AM standup.",
+    "question": "What's the best thing to say?",
+    "codeSnippet": "SCRUM MASTER: \"Alex, any updates or blockers today?\"",
+    "options": [
+      { "id": "a", "text": "\"All good, almost done!\" (even though you've been stuck for 6 hours)" },
+      { "id": "b", "text": "\"Blocked on the auth token redirect—could someone pair for 15 mins after standup?\"" },
+      { "id": "c", "text": "Mute your mic and pretend your Wi-Fi dropped" }
+    ],
+    "points": 100,
+    "correctOptionId": "b",
+    "explanation": "Surfacing blockers clearly and asking for a quick pairing session is exactly what standup is for."
+  },
+  {
+    "id": "l3-runtime-01",
+    "level": 3,
+    "title": "Typo in the Console",
+    "category": "runtime",
+    "description": "The dev sandbox crashes with ReferenceError: usernmae is not defined.",
+    "question": "Which change fixes the crash?",
+    "codeSnippet": "const username = \"Byte\";\nconsole.log(\"Welcome \" + usernmae);",
+    "options": [
+      { "id": "a", "text": "Fix the typo usernmae to username" },
+      { "id": "b", "text": "Add three more semicolons" },
+      { "id": "c", "text": "Wrap the whole file in a comment" }
+    ],
+    "points": 100,
+    "correctOptionId": "a",
+    "explanation": "JavaScript variable names are exact; fixing usernmae to username resolves the ReferenceError."
+  },
+  {
+    "id": "l3-hr-01",
+    "level": 3,
+    "title": "Writing a PR Description",
+    "category": "workplace",
+    "description": "You're about to open a Pull Request that fixes a button alignment bug.",
+    "question": "Which PR description helps your reviewer the most?",
+    "codeSnippet": "GIT BRANCH: fix/checkout-button\nFILES CHANGED: 2",
+    "options": [
+      { "id": "a", "text": "\"stuff\"" },
+      { "id": "b", "text": "\"Please approve fast, don't read the diff\"" },
+      { "id": "c", "text": "Summarize what changed, why, and how you tested it (plus a screenshot)" }
+    ],
+    "points": 100,
+    "correctOptionId": "c",
+    "explanation": "Clear PR descriptions speed up code reviews and help future teammates understand the change."
+  },
+  {
+    "id": "l4-syntax-01",
+    "level": 4,
+    "title": "The Missing Parenthesis",
+    "category": "syntax",
+    "description": "A pre-commit lint hook stopped your branch because of a broken if statement.",
+    "question": "What's missing in the condition?",
+    "codeSnippet": "if (score === 100 {\n  console.log(\"Nice!\");\n}",
+    "options": [
+      { "id": "a", "text": "A second opening brace {" },
+      { "id": "b", "text": "A closing parenthesis ) after 100" },
+      { "id": "c", "text": "A comma after console.log" }
+    ],
+    "points": 100,
+    "correctOptionId": "b",
+    "explanation": "Every opening '(' in an if condition needs a matching ')' before '{'."
+  },
+  {
+    "id": "l4-hr-01",
+    "level": 4,
+    "title": "Code Review Nitpick",
+    "category": "workplace",
+    "description": "A senior dev leaves a comment suggesting a clearer variable name on your PR.",
+    "question": "How should you respond?",
+    "codeSnippet": "REVIEWER: \"Could we rename `tmp2` to `retryCount` for clarity?\"",
+    "options": [
+      { "id": "a", "text": "\"Good catch, updated to retryCount—thanks!\"" },
+      { "id": "b", "text": "\"If you can't read tmp2, maybe coding isn't for you.\"" },
+      { "id": "c", "text": "Close the PR and never speak of it again" }
+    ],
+    "points": 100,
+    "correctOptionId": "a",
+    "explanation": "Accepting small readability feedback graciously keeps codebases clean and teamwork positive."
+  },
+  {
+    "id": "l5-logic-01",
+    "level": 5,
+    "title": "Always-Offline Alert",
+    "category": "logic",
+    "description": "The staging monitor uses = instead of === and never triggers an alert.",
+    "question": "How do you fix the comparison?",
+    "codeSnippet": "function isDown(status) {\n  if (status = 0) return true;\n  return false;\n}",
+    "options": [
+      { "id": "a", "text": "Use strict equality: if (status === 0)" },
+      { "id": "b", "text": "Remove return false;" },
+      { "id": "c", "text": "Rename isDown to maybeDown" }
+    ],
+    "points": 100,
+    "correctOptionId": "a",
+    "explanation": "A single '=' assigns 0 (which is falsy). Use '===' to compare values."
+  },
+  {
+    "id": "l5-hr-01",
+    "level": 5,
+    "title": "Manager Asks for an ETA",
+    "category": "workplace",
+    "description": "Staging broke right before demo day. Your manager pings you on Slack.",
+    "question": "Which message keeps everyone calm and informed?",
+    "codeSnippet": "MANAGER: \"Hey, is staging coming back before the 3 PM demo?\"",
+    "options": [
+      { "id": "a", "text": "\"No clue, servers are haunted today.\"" },
+      { "id": "b", "text": "\"Found the config typo, deploying the fix now. Will update in 10 mins.\"" },
+      { "id": "c", "text": "Leave them on Read for 2 hours" }
+    ],
+    "points": 100,
+    "correctOptionId": "b",
+    "explanation": "Giving the current status, action in progress, and next update time reassures stakeholders."
+  },
+  {
+    "id": "l6-runtime-01",
+    "level": 6,
+    "title": "Null Badge Crash",
+    "category": "runtime",
+    "description": "QA tested a guest account with no profile and crashed the scanner.",
+    "question": "How do you safely read user.name when user might be null?",
+    "codeSnippet": "function getName(user) {\n  return user.name.toUpperCase();\n}",
+    "options": [
+      { "id": "a", "text": "Add a blank line above return" },
+      { "id": "b", "text": "Use optional chaining: user?.name?.toUpperCase() ?? \"GUEST\"" },
+      { "id": "c", "text": "Call getName(null) twice" }
+    ],
+    "points": 100,
+    "correctOptionId": "b",
+    "explanation": "Optional chaining (?.) prevents TypeError on null/undefined and ?? provides a safe fallback."
+  },
+  {
+    "id": "l6-syntax-01",
+    "level": 6,
+    "title": "Broken Array Bracket",
+    "category": "syntax",
+    "description": "QA's test suite list refuses to parse because of a mismatched bracket.",
+    "question": "Which fix repairs the array?",
+    "codeSnippet": "const tests = [\"login\", \"logout\", \"cart\";",
+    "options": [
+      { "id": "a", "text": "Replace ; with ]; at the end" },
+      { "id": "b", "text": "Replace [ with {" },
+      { "id": "c", "text": "Delete \"cart\"" }
+    ],
+    "points": 100,
+    "correctOptionId": "a",
+    "explanation": "Arrays opened with '[' must be closed with ']'."
+  },
+  {
+    "id": "l6-hr-01",
+    "level": 6,
+    "title": "Reproducing a QA Bug",
+    "category": "workplace",
+    "description": "QA filed a bug that you can't reproduce on your laptop at first try.",
+    "question": "What's the most helpful response on the ticket?",
+    "codeSnippet": "QA TICKET #404: Checkout spinner freezes sometimes.",
+    "options": [
+      { "id": "a", "text": "Close the ticket with \"Works on my machine!\"" },
+      { "id": "b", "text": "Ask for browser, steps, or network logs so you can reproduce it together" },
+      { "id": "c", "text": "Reassign it to the designer without a comment" }
+    ],
+    "points": 100,
+    "correctOptionId": "b",
+    "explanation": "Collaborating with QA for environment details and steps finds real user bugs quickly."
+  },
+  {
+    "id": "l7-hr-01",
+    "level": 7,
+    "title": "Mandatory Security Training",
+    "category": "workplace",
+    "description": "HR sends a reminder that annual phishing awareness training is due tomorrow.",
+    "question": "How should you handle it?",
+    "codeSnippet": "FROM: HR Compliance\nSUBJ: Final reminder — 20-min Security Training",
+    "options": [
+      { "id": "a", "text": "Block 20 minutes on your calendar today and complete it" },
+      { "id": "b", "text": "Forward the email to spam because it says 'phishing'" },
+      { "id": "c", "text": "Tell your manager to take the quiz for you" }
+    ],
+    "points": 100,
+    "correctOptionId": "a",
+    "explanation": "Blocking a short slot to finish compliance training keeps the company secure and avoids escalations."
+  },
+  {
+    "id": "l7-logic-01",
+    "level": 7,
+    "title": "Double Discount Error",
+    "category": "logic",
+    "description": "A promo helper accidentally returns the discount amount instead of the final price.",
+    "question": "Which return fixes the final price?",
+    "codeSnippet": "function finalPrice(price, discount) {\n  return discount;\n}\n// finalPrice(100, 20) should be 80",
+    "options": [
+      { "id": "a", "text": "return price - discount;" },
+      { "id": "b", "text": "return price + discount;" },
+      { "id": "c", "text": "return 0;" }
+    ],
+    "points": 100,
+    "correctOptionId": "a",
+    "explanation": "Subtracting discount from price produces the actual discounted price (80)."
+  },
+  {
+    "id": "l7-hr-02",
+    "level": 7,
+    "title": "PTO Handover Note",
+    "category": "workplace",
+    "description": "You're taking two days off next week while a feature is mid-sprint.",
+    "question": "What makes a great handover note?",
+    "codeSnippet": "SLACK: Leaving for PTO on Thursday & Friday.",
+    "options": [
+      { "id": "a", "text": "Log off silently and turn off notifications" },
+      { "id": "b", "text": "Share open PR links, current status, and who to contact while you're away" },
+      { "id": "c", "text": "Push half-finished code straight to main before leaving" }
+    ],
+    "points": 100,
+    "correctOptionId": "b",
+    "explanation": "A brief handover note lets the team stay unblocked while you actually enjoy your time off."
+  },
+  {
+    "id": "l8-syntax-01",
+    "level": 8,
+    "title": "Object Colon Missing",
+    "category": "syntax",
+    "description": "An old config file in the Legacy Monolith throws a SyntaxError on load.",
+    "question": "Which line fixes the object property?",
+    "codeSnippet": "const config = {\n  port 3001,\n  mode: \"prod\"\n};",
+    "options": [
+      { "id": "a", "text": "Add a colon: port: 3001," },
+      { "id": "b", "text": "Remove the curly braces" },
+      { "id": "c", "text": "Change 3001 to a semicolon" }
+    ],
+    "points": 100,
+    "correctOptionId": "a",
+    "explanation": "JavaScript object literals separate keys and values with a colon (:)."
+  },
+  {
+    "id": "l8-runtime-01",
+    "level": 8,
+    "title": "Reassigning a Constant",
+    "category": "runtime",
+    "description": "The retry counter crashes with TypeError: Assignment to constant variable.",
+    "question": "How do you let retries increment safely?",
+    "codeSnippet": "const retries = 0;\nretries = retries + 1;",
+    "options": [
+      { "id": "a", "text": "Change const to let for retries" },
+      { "id": "b", "text": "Delete retries = retries + 1 and pray" },
+      { "id": "c", "text": "Rename retries to CONST_RETRIES" }
+    ],
+    "points": 100,
+    "correctOptionId": "a",
+    "explanation": "Use 'let' instead of 'const' for variables whose value needs to change."
+  },
+  {
+    "id": "l8-hr-01",
+    "level": 8,
+    "title": "Last-Minute Scope Creep",
+    "category": "workplace",
+    "description": "A stakeholder asks to add a whole new analytics dashboard the day before launch.",
+    "question": "Which reply handles this professionally?",
+    "codeSnippet": "STAKEHOLDER: \"Can we squeeze a custom AI chart into tomorrow's release?\"",
+    "options": [
+      { "id": "a", "text": "Promise yes, skip sleep, and break the release" },
+      { "id": "b", "text": "Say \"Absolutely not\" with no explanation" },
+      { "id": "c", "text": "Explain the launch-date tradeoff and offer to scope it into the next sprint" }
+    ],
+    "points": 100,
+    "correctOptionId": "c",
+    "explanation": "Flagging the tradeoff clearly and proposing a next-sprint slot protects quality and keeps stakeholders aligned."
+  },
+  {
+    "id": "l9-logic-01",
+    "level": 9,
+    "title": "Off-By-One Loop",
+    "category": "logic",
+    "description": "The Production Dungeon health check skips the very last server in the list!",
+    "question": "Which loop condition checks all 3 servers (index 0, 1, 2)?",
+    "codeSnippet": "const servers = [\"web-1\", \"web-2\", \"web-3\"];\nfor (let i = 0; i < servers.length - 1; i++) {\n  check(servers[i]);\n}",
+    "options": [
+      { "id": "a", "text": "Use i < servers.length" },
+      { "id": "b", "text": "Start i at 5" },
+      { "id": "c", "text": "Use i > servers.length" }
+    ],
+    "points": 100,
+    "correctOptionId": "a",
+    "explanation": "With length 3, i < servers.length visits indexes 0, 1, and 2—checking every server."
+  },
+  {
+    "id": "l9-runtime-01",
+    "level": 9,
+    "title": "Undefined Function Call",
+    "category": "runtime",
+    "description": "A cleanup job calls .toUpperCase() on a number and crashes at runtime.",
+    "question": "Which fix safely formats the ticket ID as uppercase text?",
+    "codeSnippet": "function formatId(id) {\n  return id.toUpperCase();\n}\nformatId(404);",
+    "options": [
+      { "id": "a", "text": "Convert to string first: String(id).toUpperCase()" },
+      { "id": "b", "text": "Multiply id by 2" },
+      { "id": "c", "text": "Wrap id in an array [id]" }
+    ],
+    "points": 100,
+    "correctOptionId": "a",
+    "explanation": "Numbers don't have a .toUpperCase() method. Calling String(id) converts it safely first."
+  },
+  {
+    "id": "l9-hr-01",
+    "level": 9,
+    "title": "Friday Evening Outage",
+    "category": "workplace",
+    "description": "Production dipped for 6 minutes on Friday evening after your deploy.",
+    "question": "What's the best way to explain it to your manager?",
+    "codeSnippet": "MANAGER: \"Why did production go down on Friday evening?\"",
+    "options": [
+      { "id": "a", "text": "Blame the cloud provider and delete the deploy logs" },
+      { "id": "b", "text": "Own the impact, share the root cause & rollback fix, and propose a safeguard" },
+      { "id": "c", "text": "Reply only with a sweating emoji" }
+    ],
+    "points": 100,
+    "correctOptionId": "b",
+    "explanation": "Blameless accountability, clear facts, and a concrete prevention step define strong engineering culture."
+  },
+  {
+    "id": "l10-syntax-01",
+    "level": 10,
+    "title": "The Final Return",
+    "category": "syntax",
+    "description": "You reached the Mainframe Core! One missing brace keeps The Last Commit from compiling.",
+    "question": "Which fix closes the function properly?",
+    "codeSnippet": "function restoreWorld() {\n  return \"SYSTEM_ONLINE\";\n// missing closing brace",
+    "options": [
+      { "id": "a", "text": "Add a closing curly brace } at the end" },
+      { "id": "b", "text": "Delete the return statement" },
+      { "id": "c", "text": "Add another function keyword" }
+    ],
+    "points": 100,
+    "correctOptionId": "a",
+    "explanation": "Every function block opened with '{' must be closed with '}'."
+  },
+  {
+    "id": "l10-logic-01",
+    "level": 10,
+    "title": "Inverted Firewall Check",
+    "category": "logic",
+    "description": "The core lock allows attackers in and blocks valid tokens!",
+    "question": "Which condition allows only valid tokens?",
+    "codeSnippet": "function allowAccess(isValid) {\n  if (!isValid) return true;\n  return false;\n}",
+    "options": [
+      { "id": "a", "text": "Remove the ! so it reads if (isValid) return true;" },
+      { "id": "b", "text": "Always return true;" },
+      { "id": "c", "text": "Add a second ! to return false;" }
+    ],
+    "points": 100,
+    "correctOptionId": "a",
+    "explanation": "The '!' negated the boolean, inverting the access check. Removing it lets valid tokens through."
+  },
+  {
+    "id": "l10-hr-01",
+    "level": 10,
+    "title": "Post-Incident Hotfix Note",
+    "category": "workplace",
+    "description": "You patched the final bug and saved the company's launch. Time to send the final update!",
+    "question": "Which closing note deserves to be The Last Commit?",
+    "codeSnippet": "CHANNEL: #all-engineering\nSTATUS: Production restored",
+    "options": [
+      { "id": "a", "text": "\"You're welcome everyone, I carried this company.\"" },
+      { "id": "b", "text": "\"Core is healthy and verified! Link to hotfix & retro doc below—thanks team for the help!\"" },
+      { "id": "c", "text": "\"Don't ask me what happened, just refresh.\"" }
+    ],
+    "points": 100,
+    "correctOptionId": "b",
+    "explanation": "Sharing verification status, documentation, and crediting the team is the true mark of a great developer."
   }
 ]

@@ -44,6 +44,23 @@ app.use(
 
 app.use(express.json());
 
+// Friendly root API index so GET /api or GET /api/ never hits a confusing 404
+app.get("/api", (_req, res) => {
+  res.status(200).json({
+    success: true,
+    message: "BUGBOUND backend API is running",
+    endpoints: [
+      "GET /api/health",
+      "GET /api/challenges",
+      "POST /api/sessions",
+      "POST /api/sessions/:sessionId/attempts",
+      "POST /api/sessions/:sessionId/commit-level",
+      "POST /api/sessions/:sessionId/complete",
+      "GET /api/leaderboard"
+    ]
+  });
+});
+
 app.get("/api/health", (_req, res) => {
   res.status(200).json({
     success: true,

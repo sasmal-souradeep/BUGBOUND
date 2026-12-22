@@ -13,6 +13,7 @@ export default class BootScene extends Phaser.Scene {
     this.generatePlayerSprites();
     this.generateTiles();
     this.generateTerminalSprites();
+    this.generateEnemySprites();
     this.generateProps();
     this.generateParticles();
 
@@ -326,6 +327,98 @@ export default class BootScene extends Phaser.Scene {
     this.makeCanvasTexture('terminal-patched', 44, 52, (ctx) => {
       this.drawTerminal(ctx, '#d97706', '#fbbf24', 'patched');
     });
+    // Git Commit Terminal sprites (48x58)
+    this.makeCanvasTexture('commit-locked', 48, 58, (ctx) => {
+      this.drawCommitTerminal(ctx, '#1e293b', '#475569', '#64748b');
+    });
+    this.makeCanvasTexture('commit-ready', 48, 58, (ctx) => {
+      this.drawCommitTerminal(ctx, '#065f46', '#22f58f', '#fde047');
+    });
+    this.makeCanvasTexture('commit-pushed', 48, 58, (ctx) => {
+      this.drawCommitTerminal(ctx, '#0e7490', '#22d3ee', '#22f58f');
+    });
+  }
+
+  drawCommitTerminal(ctx, screenColor, accentColor, nodeColor) {
+    // Base & tall kiosk chassis
+    this.px(ctx, 4, 52, 40, 6, '#050814');
+    this.px(ctx, 8, 8, 32, 44, '#0f172a');
+    this.px(ctx, 10, 6, 28, 46, '#1e293b');
+    this.px(ctx, 8, 10, 2, 40, accentColor);
+    this.px(ctx, 38, 10, 2, 40, accentColor);
+    // Top beacon bar
+    this.px(ctx, 14, 2, 20, 4, accentColor);
+    // Screen displaying a git branch icon
+    this.px(ctx, 12, 12, 24, 22, '#020617');
+    this.px(ctx, 13, 13, 22, 20, screenColor);
+    // Branch line + nodes
+    this.px(ctx, 18, 16, 2, 14, nodeColor);
+    this.px(ctx, 20, 22, 6, 2, nodeColor);
+    this.px(ctx, 26, 17, 2, 6, nodeColor);
+    this.px(ctx, 17, 15, 4, 4, '#ffffff');
+    this.px(ctx, 17, 27, 4, 4, nodeColor);
+    this.px(ctx, 25, 16, 4, 4, '#ffffff');
+    // Lower status slots
+    this.px(ctx, 12, 38, 24, 4, '#0f172a');
+    this.px(ctx, 14, 39, 6, 2, accentColor);
+    this.px(ctx, 22, 39, 12, 2, nodeColor);
+    this.px(ctx, 12, 45, 24, 3, '#020617');
+  }
+
+  generateEnemySprites() {
+    const drawBug = (ctx, bodyMain, bodyDark, eyeColor, legShift) => {
+      // Glowing antenna sparks
+      this.px(ctx, 8, 2, 2, 4, eyeColor);
+      this.px(ctx, 18, 2, 2, 4, eyeColor);
+      // Shell / chassis
+      this.px(ctx, 4, 8, 20, 14, bodyDark);
+      this.px(ctx, 6, 6, 16, 14, bodyMain);
+      this.px(ctx, 8, 8, 12, 4, '#0f172a');
+      // Menacing pixel eyes
+      this.px(ctx, 8, 12, 4, 3, eyeColor);
+      this.px(ctx, 16, 12, 4, 3, eyeColor);
+      this.px(ctx, 10, 13, 2, 1, '#ffffff');
+      this.px(ctx, 18, 13, 2, 1, '#ffffff');
+      // Teeth / glitch bar
+      this.px(ctx, 9, 17, 10, 2, '#020617');
+      this.px(ctx, 11, 17, 2, 2, '#fca5a5');
+      this.px(ctx, 15, 17, 2, 2, '#fca5a5');
+      // Animated spider legs
+      this.px(ctx, 2 + legShift, 18, 3, 6, bodyDark);
+      this.px(ctx, 8 - legShift, 20, 3, 6, eyeColor);
+      this.px(ctx, 17 + legShift, 20, 3, 6, eyeColor);
+      this.px(ctx, 23 - legShift, 18, 3, 6, bodyDark);
+    };
+
+    this.makeCanvasTexture('enemy-bug-0', 28, 28, (ctx) => {
+      drawBug(ctx, '#e11d48', '#881337', '#fda4af', 0);
+    });
+    this.makeCanvasTexture('enemy-bug-1', 28, 28, (ctx) => {
+      drawBug(ctx, '#f43f5e', '#881337', '#fde047', 1);
+    });
+    this.makeCanvasTexture('enemy-hunter-0', 28, 28, (ctx) => {
+      drawBug(ctx, '#9333ea', '#3b0764', '#ff3b5c', 0);
+    });
+    this.makeCanvasTexture('enemy-hunter-1', 28, 28, (ctx) => {
+      drawBug(ctx, '#a855f7', '#3b0764', '#fde047', 1);
+    });
+
+    if (!this.anims.exists('enemy-bug-walk')) {
+      this.anims.create({
+        key: 'enemy-bug-walk',
+        frames: [{ key: 'enemy-bug-0' }, { key: 'enemy-bug-1' }],
+        frameRate: 6,
+        repeat: -1,
+      });
+    }
+    if (!this.anims.exists('enemy-hunter-walk')) {
+      this.anims.create({
+        key: 'enemy-hunter-walk',
+        frames: [{ key: 'enemy-hunter-0' }, { key: 'enemy-hunter-1' }],
+        frameRate: 9,
+        repeat: -1,
+      });
+    }
   }
 
   generateProps() {

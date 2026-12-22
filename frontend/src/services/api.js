@@ -84,7 +84,7 @@ export async function checkHealth() {
 }
 
 /**
- * B. GET /api/challenges
+ * B. GET /api/challenges (returns array + dynamic maxScore/totalLevels metadata)
  */
 export async function getChallenges() {
   const data = await request('/challenges', { method: 'GET' });
@@ -92,6 +92,19 @@ export async function getChallenges() {
     throw new ApiError('Malformed challenges response from backend.', { data });
   }
   return data.challenges;
+}
+
+export async function getChallengePack(level) {
+  const query = level ? `?level=${encodeURIComponent(level)}` : '';
+  const data = await request(`/challenges${query}`, { method: 'GET' });
+  if (!Array.isArray(data?.challenges)) {
+    throw new ApiError('Malformed challenges response from backend.', { data });
+  }
+  return {
+    challenges: data.challenges,
+    maxScore: data.maxScore ?? data.challenges.reduce((sum, c) => sum + (c.points ?? 100), 0),
+    totalLevels: data.totalLevels ?? 10,
+  };
 }
 
 /**
@@ -105,7 +118,11 @@ export async function createSession(playerName) {
   if (!data?.session?.sessionId) {
     throw new ApiError('Malformed session response from backend.', { data });
   }
-  return data.session;
+  return {
+    ...data.session,
+    maxScore: data.maxScore ?? null,
+    totalLevels: data.totalLevels ?? null,
+  };
 }
 
 /**
@@ -123,6 +140,23 @@ export async function submitAttempt(sessionId, challengeId, selectedOptionId) {
 }
 
 /**
+ * D2. POST /api/sessions/:sessionId/commit-level
+ */
+export async function commitLevel(sessionId, level) {
+  const data = await request(`/sessions/${encodeURIComponent(sessionId)}/commit-level`, {
+    method: 'POST',
+    body: JSON.stringify({ level }),
+  });
+  if (!data?.commit) {
+    throw new ApiError('Malformed commit-level response from backend.', { data });
+  }
+  return {
+    commit: data.commit,
+    session: data.session,
+  };
+}
+
+/**
  * E. POST /api/sessions/:sessionId/complete
  */
 export async function completeSession(sessionId) {
@@ -133,7 +167,11 @@ export async function completeSession(sessionId) {
   if (!data?.session) {
     throw new ApiError('Malformed completion response from backend.', { data });
   }
-  return data.session;
+  return {
+    ...data.session,
+    maxScore: data.maxScore ?? null,
+    totalLevels: data.totalLevels ?? null,
+  };
 }
 
 /**

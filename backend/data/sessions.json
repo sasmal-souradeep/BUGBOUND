@@ -1,0 +1,252 @@
+{
+  "aae3ade5-51ba-41a0-a5f7-800f3a4596fb": {
+    "sessionId": "aae3ade5-51ba-41a0-a5f7-800f3a4596fb",
+    "playerName": "Aditya",
+    "score": 100,
+    "status": "completed",
+    "attempts": {
+      "syntax-01": {
+        "challengeId": "syntax-01",
+        "selectedOptionId": "a",
+        "correct": false,
+        "awardedPoints": 0,
+        "attemptedAt": "2026-12-22T10:51:52.614Z"
+      },
+      "logic-01": {
+        "challengeId": "logic-01",
+        "selectedOptionId": "c",
+        "correct": false,
+        "awardedPoints": 0,
+        "attemptedAt": "2026-12-22T10:52:29.499Z"
+      },
+      "runtime-01": {
+        "challengeId": "runtime-01",
+        "selectedOptionId": "c",
+        "correct": true,
+        "awardedPoints": 100,
+        "attemptedAt": "2026-12-22T10:53:40.634Z"
+      }
+    },
+    "createdAt": "2026-12-22T10:51:07.706Z",
+    "completedAt": "2026-12-22T11:02:00.331Z"
+  },
+  "eaf5811b-efde-41b4-9640-1a9bde660da7": {
+    "sessionId": "eaf5811b-efde-41b4-9640-1a9bde660da7",
+    "playerName": "abcd",
+    "score": 100,
+    "currentLevel": 1,
+    "committedLevels": [],
+    "status": "active",
+    "attempts": {
+      "l1-hr-01": {
+        "challengeId": "l1-hr-01",
+        "level": 1,
+        "selectedOptionId": "c",
+        "correct": true,
+        "awardedPoints": 100,
+        "attemptedAt": "2026-12-22T11:18:16.911Z"
+      },
+      "l1-syntax-01": {
+        "challengeId": "l1-syntax-01",
+        "level": 1,
+        "selectedOptionId": "a",
+        "correct": false,
+        "awardedPoints": 0,
+        "attemptedAt": "2026-12-22T11:18:28.924Z"
+      }
+    },
+    "createdAt": "2026-12-22T11:18:08.731Z",
+    "completedAt": null
+  },
+  "d73b0548-c487-4686-b629-3acf62b2accb": {
+    "sessionId": "d73b0548-c487-4686-b629-3acf62b2accb",
+    "playerName": "abcd",
+    "score": 500,
+    "currentLevel": 6,
+    "committedLevels": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "status": "active",
+    "attempts": {
+      "l1-hr-01": {
+        "challengeId": "l1-hr-01",
+        "level": 1,
+        "selectedOptionId": "b",
+        "correct": false,
+        "awardedPoints": 0,
+        "attemptedAt": "2026-12-22T11:21:02.750Z"
+      },
+      "l1-syntax-01": {
+        "challengeId": "l1-syntax-01",
+        "level": 1,
+        "selectedOptionId": "c",
+        "correct": false,
+        "awardedPoints": 0,
+        "attemptedAt": "2026-12-22T11:21:10.997Z"
+      },
+      "l2-logic-01": {
+        "challengeId": "l2-logic-01",
+        "level": 2,
+        "selectedOptionId": "a",
+        "correct": true,
+        "awardedPoints": 100,
+        "attemptedAt": "2026-12-22T11:22:10.122Z"
+      },
+      "l2-hr-01": {
+        "challengeId": "l2-hr-01",
+        "level": 2,
+        "selectedOptionId": "a",
+        "correct": false,
+        "awardedPoints": 0,
+        "attemptedAt": "2026-12-22T11:22:25.911Z"
+      },
+      "l3-hr-01": {
+        "challengeId": "l3-hr-01",
+        "level": 3,
+        "selectedOptionId": "b",
+        "correct": false,
+        "awardedPoints": 0,
+        "attemptedAt": "2026-12-22T11:22:50.278Z"
+      },
+      "l3-runtime-01": {
+        "challengeId": "l3-runtime-01",
+        "level": 3,
+        "selectedOptionId": "a",
+        "correct": true,
+        "awardedPoints": 100,
+        "attemptedAt": "2026-12-22T11:23:17.917Z"
+      },
+      "l4-hr-01": {
+        "challengeId": "l4-hr-01",
+        "level": 4,
+        "selectedOptionId": "a",
+        "correct": true,
+        "awardedPoints": 100,
+        "attemptedAt": "2026-12-22T11:23:31.145Z"
+      },
+      "l4-syntax-01": {
+        "challengeId": "l4-syntax-01",
+        "level": 4,
+        "selectedOptionId": "b",
+        "correct": true,
+        "awardedPoints": 100,
+        "attemptedAt": "2026-12-22T11:23:36.181Z"
+      },
+      "l5-hr-01": {
+        "challengeId": "l5-hr-01",
+        "level": 5,
+        "selectedOptionId": "b",
+        "correct": true,
+        "awardedPoints": 100,
+        "attemptedAt": "2026-12-22T11:23:53.344Z"
+      },
+      "l5-logic-01": {
+        "challengeId": "l5-logic-01",
+        "level": 5,
+        "selectedOptionId": "b",
+        "correct": false,
+        "awardedPoints": 0,
+        "attemptedAt": "2026-12-22T11:24:02.790Z"
+      }
+    },
+    "createdAt": "2026-12-22T11:20:57.780Z",
+    "completedAt": null,
+    "lastCommitAt": "2026-12-22T11:24:31.104Z"
+  },
+  "bd85e0a8-ebf4-46ec-925f-5b74615796b8": {
+    "sessionId": "bd85e0a8-ebf4-46ec-925f-5b74615796b8",
+    "playerName": "abcd",
+    "score": 0,
+    "currentLevel": 1,
+    "committedLevels": [],
+    "status": "active",
+    "attempts": {
+      "l1-syntax-01": {
+        "challengeId": "l1-syntax-01",
+        "level": 1,
+        "selectedOptionId": "a",
+        "correct": false,
+        "awardedPoints": 0,
+        "attemptedAt": "2026-12-22T11:31:29.883Z"
+      },
+      "l1-hr-01": {
+        "challengeId": "l1-hr-01",
+        "level": 1,
+        "selectedOptionId": "b",
+        "correct": false,
+        "awardedPoints": 0,
+        "attemptedAt": "2026-12-22T11:31:53.170Z"
+      }
+    },
+    "createdAt": "2026-12-22T11:31:05.392Z",
+    "completedAt": null
+  },
+  "1f8042c4-cf82-44dd-8c8e-cb411487038b": {
+    "sessionId": "1f8042c4-cf82-44dd-8c8e-cb411487038b",
+    "playerName": "abcd",
+    "score": 300,
+    "currentLevel": 3,
+    "committedLevels": [
+      1,
+      2
+    ],
+    "status": "active",
+    "attempts": {
+      "l1-hr-01": {
+        "challengeId": "l1-hr-01",
+        "level": 1,
+        "selectedOptionId": "b",
+        "correct": false,
+        "awardedPoints": 0,
+        "attemptedAt": "2026-12-22T11:32:19.762Z"
+      },
+      "l1-syntax-01": {
+        "challengeId": "l1-syntax-01",
+        "level": 1,
+        "selectedOptionId": "b",
+        "correct": true,
+        "awardedPoints": 100,
+        "attemptedAt": "2026-12-22T11:32:34.550Z"
+      },
+      "l2-logic-01": {
+        "challengeId": "l2-logic-01",
+        "level": 2,
+        "selectedOptionId": "a",
+        "correct": true,
+        "awardedPoints": 100,
+        "attemptedAt": "2026-12-22T11:32:56.614Z"
+      },
+      "l2-hr-01": {
+        "challengeId": "l2-hr-01",
+        "level": 2,
+        "selectedOptionId": "b",
+        "correct": true,
+        "awardedPoints": 100,
+        "attemptedAt": "2026-12-22T11:33:06.351Z"
+      },
+      "l3-hr-01": {
+        "challengeId": "l3-hr-01",
+        "level": 3,
+        "selectedOptionId": "b",
+        "correct": false,
+        "awardedPoints": 0,
+        "attemptedAt": "2026-12-22T11:38:56.005Z"
+      },
+      "l3-runtime-01": {
+        "challengeId": "l3-runtime-01",
+        "level": 3,
+        "selectedOptionId": "b",
+        "correct": false,
+        "awardedPoints": 0,
+        "attemptedAt": "2026-12-22T11:39:20.037Z"
+      }
+    },
+    "createdAt": "2026-12-22T11:32:01.212Z",
+    "completedAt": null,
+    "lastCommitAt": "2026-12-22T11:33:10.699Z"
+  }
+}

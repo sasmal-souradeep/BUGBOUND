@@ -7,9 +7,10 @@ import {
   AlertCircle,
   Loader2,
   Send,
-  Sparkles,
+  GitCommit,
   ArrowRight,
   Code2,
+  Briefcase,
 } from 'lucide-react';
 import audioManager from '../game/systems/audioManager.js';
 
@@ -17,17 +18,30 @@ const CATEGORY_STYLE = {
   syntax: {
     badge: 'bg-cyan-500/20 border-cyan-400/60 text-cyan-300',
     border: 'border-cyan-400/70',
-    label: 'SYNTAX ERROR',
+    label: 'SYNTAX BUG',
+    headerLabel: 'bug_snippet.js',
+    isWorkplace: false,
   },
   logic: {
     badge: 'bg-purple-500/20 border-purple-400/60 text-purple-300',
     border: 'border-purple-400/70',
-    label: 'LOGIC ERROR',
+    label: 'LOGIC BUG',
+    headerLabel: 'logic_check.js',
+    isWorkplace: false,
   },
   runtime: {
     badge: 'bg-rose-500/20 border-rose-400/60 text-rose-300',
     border: 'border-rose-400/70',
-    label: 'RUNTIME ERROR',
+    label: 'RUNTIME BUG',
+    headerLabel: 'runtime_trace.js',
+    isWorkplace: false,
+  },
+  workplace: {
+    badge: 'bg-amber-500/20 border-amber-400/70 text-amber-200',
+    border: 'border-amber-400/70',
+    label: 'HR / MANAGER',
+    headerLabel: 'office_message.txt',
+    isWorkplace: true,
   },
 };
 
@@ -38,21 +52,20 @@ export default function DebugTerminal({
   onClose,
   isSubmitting,
   submitError,
-  allAttemptedAfterThis,
-  onFinalizeCommit,
-  isCompleting,
+  levelReadyToCommit,
+  isFinalLevel,
+  onCommitLevel,
+  isCommitting,
 }) {
   const options = challenge?.options || [];
   const [selectedId, setSelectedId] = useState(
     existingAttempt?.selectedOptionId || options[0]?.id || ''
   );
 
-  // Reset selected option when switching terminals
   useEffect(() => {
     setSelectedId(existingAttempt?.selectedOptionId || challenge?.options?.[0]?.id || '');
   }, [challenge?.id, existingAttempt?.selectedOptionId]);
 
-  // Keyboard accessibility: ArrowUp/ArrowDown, 1/2/3, Enter, Esc
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
@@ -62,10 +75,10 @@ export default function DebugTerminal({
       }
 
       if (existingAttempt || isSubmitting) {
-        if (e.key === 'Enter' && existingAttempt && !isCompleting) {
+        if (e.key === 'Enter' && existingAttempt && !isCommitting) {
           e.preventDefault();
-          if (allAttemptedAfterThis && onFinalizeCommit) {
-            onFinalizeCommit();
+          if (levelReadyToCommit && onCommitLevel) {
+            onCommitLevel();
           } else {
             onClose();
           }
@@ -108,11 +121,11 @@ export default function DebugTerminal({
     selectedId,
     existingAttempt,
     isSubmitting,
-    isCompleting,
-    allAttemptedAfterThis,
+    isCommitting,
+    levelReadyToCommit,
     onClose,
     onSubmitAttempt,
-    onFinalizeCommit,
+    onCommitLevel,
   ]);
 
   if (!challenge) return null;
@@ -147,7 +160,11 @@ export default function DebugTerminal({
         {/* Terminal Title Bar */}
         <div className="flex items-center justify-between px-4 sm:px-5 py-3 bg-[#0a132e] border-b border-slate-700/80">
           <div className="flex items-center gap-2.5 min-w-0">
-            <Terminal className="w-4 h-4 text-emerald-400 shrink-0" />
+            {catStyle.isWorkplace ? (
+              <Briefcase className="w-4 h-4 text-amber-400 shrink-0" />
+            ) : (
+              <Terminal className="w-4 h-4 text-emerald-400 shrink-0" />
+            )}
             <span
               id="terminal-title"
               className="font-pixel text-[10px] sm:text-xs text-slate-100 truncate"
@@ -176,24 +193,43 @@ export default function DebugTerminal({
           </div>
         </div>
 
-        {/* Scrollable Terminal Body */}
+        {/* Body */}
         <div className="p-4 sm:p-5 overflow-y-auto cyber-scroll space-y-4">
-          {/* Scenario Description */}
           <div className="space-y-1.5">
             <div className="flex items-center gap-2 text-[10px] text-slate-400 uppercase tracking-[0.2em]">
-              <span>NODE // {challenge.id.toUpperCase()}</span>
+              <span>
+                LVL {challenge.level ?? 1} // {challenge.id.toUpperCase()}
+              </span>
             </div>
             <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
               {challenge.description}
             </p>
           </div>
 
-          {/* Code Snippet */}
-          <div className="bg-[#030611] border border-cyan-500/35 overflow-hidden">
-            <div className="flex items-center justify-between px-3 py-1.5 bg-[#091229] border-b border-cyan-500/25">
-              <div className="flex items-center gap-2 text-[10px] text-cyan-300 tracking-wider uppercase">
-                <Code2 className="w-3.5 h-3.5" />
-                <span>corrupted_module.js</span>
+          {/* Code Snippet or Office Message Box */}
+          <div
+            className={`bg-[#030611] border overflow-hidden ${
+              catStyle.isWorkplace ? 'border-amber-400/40' : 'border-cyan-500/35'
+            }`}
+          >
+            <div
+              className={`flex items-center justify-between px-3 py-1.5 border-b ${
+                catStyle.isWorkplace
+                  ? 'bg-[#1f1606] border-amber-400/30'
+                  : 'bg-[#091229] border-cyan-500/25'
+              }`}
+            >
+              <div
+                className={`flex items-center gap-2 text-[10px] tracking-wider uppercase ${
+                  catStyle.isWorkplace ? 'text-amber-300' : 'text-cyan-300'
+                }`}
+              >
+                {catStyle.isWorkplace ? (
+                  <Briefcase className="w-3.5 h-3.5" />
+                ) : (
+                  <Code2 className="w-3.5 h-3.5" />
+                )}
+                <span>{catStyle.headerLabel}</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-rose-500" />
@@ -201,24 +237,28 @@ export default function DebugTerminal({
                 <span className="w-2 h-2 rounded-full bg-emerald-400" />
               </div>
             </div>
-            <pre className="p-3.5 overflow-x-auto text-xs sm:text-[13px] leading-relaxed font-mono-code text-cyan-100">
-              {codeLines.map((line, i) => (
-                <div key={i} className="flex">
-                  <span className="w-7 shrink-0 select-none text-slate-600 text-right pr-3">
-                    {i + 1}
-                  </span>
-                  <code className="whitespace-pre">{line}</code>
-                </div>
-              ))}
+            <pre
+              className={`p-3.5 overflow-x-auto text-xs sm:text-[13px] leading-relaxed font-mono-code ${
+                catStyle.isWorkplace ? 'text-amber-100 whitespace-pre-wrap' : 'text-cyan-100'
+              }`}
+            >
+              {catStyle.isWorkplace
+                ? challenge.codeSnippet
+                : codeLines.map((line, i) => (
+                    <div key={i} className="flex">
+                      <span className="w-7 shrink-0 select-none text-slate-600 text-right pr-3">
+                        {i + 1}
+                      </span>
+                      <code className="whitespace-pre">{line}</code>
+                    </div>
+                  ))}
             </pre>
           </div>
 
-          {/* Question */}
           <p className="text-xs sm:text-sm font-semibold text-emerald-300">
             &gt; {challenge.question}
           </p>
 
-          {/* Options Form */}
           <form onSubmit={handleSubmit} className="space-y-2.5">
             {options.map((opt, idx) => {
               const isSelected = selectedId === opt.id;
@@ -234,8 +274,7 @@ export default function DebugTerminal({
 
               if (existingAttempt) {
                 if (isCorrectAnswer) {
-                  optClasses =
-                    'bg-emerald-950/70 border-emerald-400 text-emerald-100';
+                  optClasses = 'bg-emerald-950/70 border-emerald-400 text-emerald-100';
                 } else if (isWrongPicked) {
                   optClasses = 'bg-rose-950/70 border-rose-400 text-rose-100';
                 } else {
@@ -256,9 +295,7 @@ export default function DebugTerminal({
                     audioManager.playOptionTick();
                   }}
                   className={`w-full flex items-start gap-3 p-3 text-left border-2 transition ${optClasses} ${
-                    existingAttempt || isSubmitting
-                      ? 'cursor-default'
-                      : 'cursor-pointer'
+                    existingAttempt || isSubmitting ? 'cursor-default' : 'cursor-pointer'
                   }`}
                 >
                   <span
@@ -274,7 +311,7 @@ export default function DebugTerminal({
                   >
                     {idx + 1}
                   </span>
-                  <span className="flex-1 text-xs sm:text-sm leading-snug pt-0.5 font-mono-code">
+                  <span className="flex-1 text-xs sm:text-sm leading-snug pt-0.5">
                     {opt.text}
                   </span>
                   {existingAttempt && isCorrectAnswer && (
@@ -287,7 +324,6 @@ export default function DebugTerminal({
               );
             })}
 
-            {/* Error display */}
             {submitError && (
               <div className="flex items-start gap-2.5 p-3 bg-rose-950/70 border border-rose-400 text-xs text-rose-200">
                 <AlertCircle className="w-4 h-4 shrink-0 text-rose-400 mt-0.5" />
@@ -295,7 +331,6 @@ export default function DebugTerminal({
               </div>
             )}
 
-            {/* Result Feedback Panel */}
             {existingAttempt && (
               <div
                 className={`p-4 border-2 space-y-2 ${
@@ -316,7 +351,11 @@ export default function DebugTerminal({
                         existingAttempt.correct ? 'text-emerald-300' : 'text-rose-300'
                       }`}
                     >
-                      {existingAttempt.correct ? 'PATCH VERIFIED!' : 'PATCH FAILED'}
+                      {existingAttempt.correct
+                        ? catStyle.isWorkplace
+                          ? 'GREAT RESPONSE!'
+                          : 'PATCH VERIFIED!'
+                        : 'WRONG PICK'}
                     </span>
                   </div>
 
@@ -332,7 +371,7 @@ export default function DebugTerminal({
 
                 {existingAttempt.alreadyAttempted && (
                   <p className="text-[11px] text-amber-300 font-semibold">
-                    This node was already submitted earlier in this session. No duplicate points awarded.
+                    Already submitted in this session. No duplicate points awarded.
                   </p>
                 )}
 
@@ -342,7 +381,6 @@ export default function DebugTerminal({
               </div>
             )}
 
-            {/* Action Footer */}
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
               <span className="hidden sm:inline text-[10px] text-slate-500 tracking-wider">
                 {existingAttempt
@@ -373,7 +411,7 @@ export default function DebugTerminal({
                       ) : (
                         <>
                           <Send className="w-3.5 h-3.5" />
-                          <span>EXECUTE FIX</span>
+                          <span>{catStyle.isWorkplace ? 'SEND REPLY' : 'EXECUTE FIX'}</span>
                         </>
                       )}
                     </button>
@@ -385,26 +423,26 @@ export default function DebugTerminal({
                       onClick={onClose}
                       className="flex items-center gap-2 px-4 py-2 text-xs uppercase tracking-wider text-cyan-200 hover:text-white bg-cyan-500/15 hover:bg-cyan-500/30 border border-cyan-400/50 transition cursor-pointer"
                     >
-                      <span>Close Terminal</span>
+                      <span>Close</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </button>
 
-                    {allAttemptedAfterThis && onFinalizeCommit && (
+                    {levelReadyToCommit && onCommitLevel && (
                       <button
                         type="button"
-                        onClick={onFinalizeCommit}
-                        disabled={isCompleting}
+                        onClick={onCommitLevel}
+                        disabled={isCommitting}
                         className="flex items-center gap-2 px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-[#03120b] font-pixel text-[10px] tracking-wider transition cursor-pointer disabled:opacity-60"
                       >
-                        {isCompleting ? (
+                        {isCommitting ? (
                           <>
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            <span>COMMITTING...</span>
+                            <span>PUSHING...</span>
                           </>
                         ) : (
                           <>
-                            <Sparkles className="w-3.5 h-3.5" />
-                            <span>FINALIZE COMMIT</span>
+                            <GitCommit className="w-3.5 h-3.5" />
+                            <span>{isFinalLevel ? 'LAST COMMIT' : 'PUSH COMMIT'}</span>
                           </>
                         )}
                       </button>

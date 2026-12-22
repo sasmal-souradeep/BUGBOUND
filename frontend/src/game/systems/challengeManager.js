@@ -1,65 +1,55 @@
 /**
- * Coordinates the three required dungeon challenges and their progression state.
+ * Coordinates the 10-level dungeon challenges and progression state.
  * Never hardcodes challenge questions, options, or correct answers.
  * All challenge content and scoring come strictly from the backend API.
  */
 
-export const CHALLENGE_ORDER = ['syntax-01', 'logic-01', 'runtime-01'];
+export const TOTAL_LEVELS = 10;
 
-export const CHALLENGE_META = {
-  'syntax-01': {
-    sector: 'SECTOR 01',
-    label: 'SYNTAX NODE',
-    terminalX: 850,
-    terminalY: 396,
-    accentHex: '#22d3ee',
-    accentInt: 0x22d3ee,
-  },
-  'logic-01': {
-    sector: 'SECTOR 02',
-    label: 'LOGIC NODE',
-    terminalX: 1740,
-    terminalY: 360,
-    accentHex: '#a855f7',
-    accentInt: 0xa855f7,
-  },
-  'runtime-01': {
-    sector: 'SECTOR 03',
-    label: 'RUNTIME NODE',
-    terminalX: 2470,
-    terminalY: 340,
-    accentHex: '#ff3b5c',
-    accentInt: 0xff3b5c,
-  },
+export const CATEGORY_STYLE_META = {
+  syntax: { short: 'SYN', label: 'SYNTAX BUG', accentHex: '#22d3ee', accentInt: 0x22d3ee },
+  logic: { short: 'LOG', label: 'LOGIC BUG', accentHex: '#a855f7', accentInt: 0xa855f7 },
+  runtime: { short: 'RUN', label: 'RUNTIME BUG', accentHex: '#ff3b5c', accentInt: 0xff3b5c },
+  workplace: { short: 'HR', label: 'HR / MANAGER', accentHex: '#fbbf24', accentInt: 0xfbbf24 },
 };
 
+export function getCategoryMeta(category) {
+  const key = String(category || 'syntax').toLowerCase();
+  return CATEGORY_STYLE_META[key] || CATEGORY_STYLE_META.syntax;
+}
+
 export function sortChallengesBySequence(challenges = []) {
-  const byId = new Map(challenges.map((c) => [c.id, c]));
-  const ordered = [];
-  for (const id of CHALLENGE_ORDER) {
-    if (byId.has(id)) {
-      ordered.push(byId.get(id));
-      byId.delete(id);
-    }
-  }
-  for (const remaining of byId.values()) {
-    ordered.push(remaining);
-  }
-  return ordered;
+  return [...challenges].sort((a, b) => {
+    const levelDiff = (a.level ?? 1) - (b.level ?? 1);
+    if (levelDiff !== 0) return levelDiff;
+    return String(a.id).localeCompare(String(b.id));
+  });
+}
+
+export function getChallengesForLevel(challenges = [], level) {
+  return challenges.filter((c) => (c.level ?? 1) === level);
 }
 
 export function getChallengeById(challenges = [], id) {
   return challenges.find((c) => c.id === id) || null;
 }
 
-export function getAttemptCount(attemptsMap = {}) {
-  return CHALLENGE_ORDER.filter((id) => Boolean(attemptsMap[id])).length;
+export function getLevelAttemptCount(challenges = [], level, attemptsMap = {}) {
+  const levelChallenges = getChallengesForLevel(challenges, level);
+  return levelChallenges.filter((c) => Boolean(attemptsMap[c.id])).length;
 }
 
-export function areAllChallengesAttempted(attemptsMap = {}) {
-  return CHALLENGE_ORDER.every((id) => Boolean(attemptsMap[id]));
+export function areLevelChallengesAttempted(challenges = [], level, attemptsMap = {}) {
+  const levelChallenges = getChallengesForLevel(challenges, level);
+  if (levelChallenges.length === 0) return false;
+  return levelChallenges.every((c) => Boolean(attemptsMap[c.id]));
 }
 
-export function getNextPendingChallengeId(attemptsMap = {}) {
-  return CHALLENGE_ORDER.find((id) => !attemptsMap[id]) || null;
+export function areAllChallengesAttempted(challenges = [], attemptsMap = {}) {
+  if (!Array.isArray(challenges) || challenges.length === 0) return false;
+  return challenges.every((c) => Boolean(attemptsMap[c.id]));
+}
+
+export function computeMaxScore(challenges = []) {
+  return challenges.reduce((sum, c) => sum + (c.points ?? 100), 0);
 }

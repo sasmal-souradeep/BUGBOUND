@@ -1,18 +1,22 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertCircle, X } from 'lucide-react';
+import { AlertCircle, GitCommit, X } from 'lucide-react';
 import {
   checkHealth,
-  getChallenges,
+  getChallengePack,
   createSession,
   submitAttempt,
+  commitLevel,
   completeSession,
   getLeaderboard,
 } from './services/api.js';
 import { createPhaserGame } from './game/config.js';
+import { getLevelConfig } from './game/levels.js';
 import {
+  TOTAL_LEVELS,
   sortChallengesBySequence,
   getChallengeById,
-  areAllChallengesAttempted,
+  areLevelChallengesAttempted,
+  computeMaxScore,
 } from './game/systems/challengeManager.js';
 import audioManager from './game/systems/audioManager.js';
 import MainMenu from './components/MainMenu.jsx';
@@ -24,58 +28,69 @@ import VictoryScreen from './components/VictoryScreen.jsx';
 import LeaderboardModal from './components/LeaderboardModal.jsx';
 
 export default function App() {
-  // Navigation screen: 'menu' | 'playing' | 'victory'
   const [screen, setScreen] = useState('menu');
 
-  // Backend health state
-  const [backendStatus, setBackendStatus] = useState('checking'); // 'checking' | 'online' | 'offline'
+  const [backendStatus, setBackendStatus] = useState('checking');
   const [backendMessage, setBackendMessage] = useState('');
 
-  // Player & session state (backend is source of truth for score & session)
   const [playerName, setPlayerName] = useState('');
   const [sessionId, setSessionId] = useState(null);
   const [score, setScore] = useState(0);
+  const [maxScore, setMaxScore] = useState(2500);
   const [finalScore, setFinalScore] = useState(0);
   const [challenges, setChallenges] = useState([]);
   const [attempts, setAttempts] = useState({});
+  const [currentLevel, setCurrentLevel] = useState(1);
+  const [committedLevels, setCommittedLevels] = useState([]);
 
-  // In-game UI & Phaser mirror state
   const [hp, setHp] = useState(3);
   const [maxHp, setMaxHp] = useState(3);
-  const [sector, setSector] = useState('SECTOR 01');
   const [nearbyTerminalId, setNearbyTerminalId] = useState(null);
   const [activeTerminalId, setActiveTerminalId] = useState(null);
   const [isPaused, setIsPaused] = useState(false);
   const [isGameOver, setIsGameOver] = useState(false);
 
-  // Loading / error states
   const [isStarting, setIsStarting] = useState(false);
   const [startError, setStartError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
-  const [isCompleting, setIsCompleting] = useState(false);
+  const [isCommitting, setIsCommitting] = useState(false);
   const [globalError, setGlobalError] = useState('');
+  const [commitToast, setCommitToast] = useState(null);
 
-  // Leaderboard modal state
   const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [leaderboardEntries, setLeaderboardEntries] = useState([]);
   const [leaderboardLoading, setLeaderboardLoading] = useState(false);
   const [leaderboardError, setLeaderboardError] = useState('');
 
-  // Audio state
   const [muted, setMuted] = useState(audioManager.isMuted());
 
-  // Refs for Phaser lifecycle & stable callbacks
   const phaserContainerRef = useRef(null);
   const gameRef = useRef(null);
-  const isCompletingRef = useRef(false);
+  const isCommittingRef = useRef(false);
+  const toastTimerRef = useRef(null);
   const sessionIdRef = useRef(null);
+  const currentLevelRef = useRef(1);
+  const committedLevelsRef = useRef([]);
+  const challengesRef = useRef([]);
   const attemptsRef = useRef({});
   const screenRef = useRef('menu');
 
   useEffect(() => {
     sessionIdRef.current = sessionId;
   }, [sessionId]);
+
+  useEffect(() => {
+    currentLevelRef.current = currentLevel;
+  }, [currentLevel]);
+
+  useEffect(() => {
+    committedLevelsRef.current = committedLevels;
+  }, [committedLevels]);
+
+  useEffect(() => {
+    challengesRef.current = challenges;
+  }, [challenges]);
 
   useEffect(() => {
     attemptsRef.current = attempts;
@@ -85,16 +100,28 @@ export default function App() {
     screenRef.current = screen;
   }, [screen]);
 
-  // Subscribe to audio mute state
   useEffect(() => {
     return audioManager.subscribe((isMuted) => setMuted(isMuted));
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  const showToast = useCallback((message, subtext = '') => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setCommitToast({ message, subtext });
+    toastTimerRef.current = setTimeout(() => {
+      setCommitToast(null);
+    }, 3200);
   }, []);
 
   const handleToggleMute = useCallback(() => {
     audioManager.toggleMute();
   }, []);
 
-  // Health check helper
   const runHealthCheck = useCallback(async () => {
     setBackendStatus('checking');
     setBackendMessage('');
@@ -114,7 +141,6 @@ export default function App() {
     runHealthCheck();
   }, [runHealthCheck]);
 
-  // Leaderboard fetch
   const fetchLeaderboard = useCallback(async () => {
     setLeaderboardLoading(true);
     setLeaderboardError('');
@@ -134,36 +160,80 @@ export default function App() {
     fetchLeaderboard();
   }, [fetchLeaderboard]);
 
-  // Complete session handler
-  const handleFinalizeRun = useCallback(async () => {
+  // Commit current level checkpoint (Levels 1-9 unlock portal; Level 10 completes session)
+  const handleCommitLevel = useCallback(async () => {
     const activeSessionId = sessionIdRef.current;
-    if (!activeSessionId || isCompletingRef.current) return;
+    const lvl = currentLevelRef.current;
+    if (!activeSessionId || isCommittingRef.current) return;
 
-    isCompletingRef.current = true;
-    setIsCompleting(true);
+    const cleared = areLevelChallengesAttempted(
+      challengesRef.current,
+      lvl,
+      attemptsRef.current
+    );
+    if (!cleared) {
+      setGlobalError(`Clear all terminals on Level ${lvl} before pushing your commit.`);
+      return;
+    }
+
+    isCommittingRef.current = true;
+    setIsCommitting(true);
     setGlobalError('');
 
     try {
-      const completed = await completeSession(activeSessionId);
-      const verifiedScore = completed.score ?? 0;
-      setScore(verifiedScore);
-      setFinalScore(verifiedScore);
-      setActiveTerminalId(null);
-      setIsPaused(false);
-      setIsGameOver(false);
-      audioManager.playVictory();
-      setScreen('victory');
+      if (lvl >= TOTAL_LEVELS) {
+        const completed = await completeSession(activeSessionId);
+        const verifiedScore = completed.score ?? 0;
+        if (completed.maxScore) setMaxScore(completed.maxScore);
+        setScore(verifiedScore);
+        setFinalScore(verifiedScore);
+        if (Array.isArray(completed.committedLevels)) {
+          setCommittedLevels(completed.committedLevels);
+        }
+        setActiveTerminalId(null);
+        setIsPaused(false);
+        setIsGameOver(false);
+        audioManager.playVictory();
+        setScreen('victory');
+      } else {
+        const { commit, session } = await commitLevel(activeSessionId, lvl);
+        setScore(commit.score ?? session?.score ?? 0);
+        if (commit.maxScore) setMaxScore(commit.maxScore);
+        setCommittedLevels(commit.committedLevels || [lvl]);
+        setActiveTerminalId(null);
+        audioManager.playCommitPush();
+        showToast(
+          'Commit Pushed to Branch!',
+          `LVL ${lvl} checkpoint saved (${commit.commitHash}) · Portal Unlocked!`
+        );
+      }
     } catch (err) {
-      setGlobalError(
-        `Could not finalize session: ${err.message}. Check backend connectivity and try again.`
-      );
+      setGlobalError(`Could not push commit: ${err.message}`);
     } finally {
-      isCompletingRef.current = false;
-      setIsCompleting(false);
+      isCommittingRef.current = false;
+      setIsCommitting(false);
     }
-  }, []);
+  }, [showToast]);
 
-  // Start / restart game session flow
+  // Advance into the unlocked portal to next level
+  const handlePortalEnter = useCallback(() => {
+    const lvl = currentLevelRef.current;
+    if (!committedLevelsRef.current.includes(lvl)) return;
+
+    if (lvl >= TOTAL_LEVELS) {
+      handleCommitLevel();
+      return;
+    }
+
+    const nextLevel = lvl + 1;
+    const nextCfg = getLevelConfig(nextLevel);
+    setCurrentLevel(nextLevel);
+    setNearbyTerminalId(null);
+    setActiveTerminalId(null);
+    audioManager.playLevelAdvance();
+    showToast(`Entered Level ${nextLevel}/${TOTAL_LEVELS}`, nextCfg.name);
+  }, [handleCommitLevel, showToast]);
+
   const handleStartGame = useCallback(async () => {
     const cleanName = playerName.trim();
     if (!cleanName) {
@@ -178,7 +248,6 @@ export default function App() {
     setIsStarting(true);
 
     try {
-      // 1. Check backend health
       const healthy = await runHealthCheck();
       if (!healthy) {
         setStartError(
@@ -187,30 +256,32 @@ export default function App() {
         return;
       }
 
-      // 2. Create player session
       const session = await createSession(cleanName);
-
-      // 3. Fetch all challenges from backend (no hardcoded questions)
-      const fetchedChallenges = await getChallenges();
-      const ordered = sortChallengesBySequence(fetchedChallenges);
+      const pack = await getChallengePack();
+      const ordered = sortChallengesBySequence(pack.challenges);
 
       if (ordered.length === 0) {
         throw new Error('No debugging challenges were returned by the backend.');
       }
 
+      const computedMax = pack.maxScore || computeMaxScore(ordered);
+
       setSessionId(session.sessionId);
       setScore(session.score ?? 0);
+      setMaxScore(computedMax);
       setFinalScore(0);
       setChallenges(ordered);
       setAttempts({});
+      setCurrentLevel(1);
+      setCommittedLevels([]);
       setHp(3);
       setMaxHp(3);
-      setSector('SECTOR 01');
       setNearbyTerminalId(null);
       setActiveTerminalId(null);
       setIsPaused(false);
       setIsGameOver(false);
       setSubmitError('');
+      setCommitToast(null);
       setScreen('playing');
     } catch (err) {
       setStartError(err.message);
@@ -219,7 +290,6 @@ export default function App() {
     }
   }, [playerName, runHealthCheck]);
 
-  // Destroy Phaser game cleanly when leaving 'playing' screen
   const destroyPhaser = useCallback(() => {
     if (gameRef.current) {
       gameRef.current.destroy(true);
@@ -227,14 +297,12 @@ export default function App() {
     }
   }, []);
 
-  // Mount Phaser ONLY when in 'playing' screen and sessionId exists
   useEffect(() => {
     if (screen !== 'playing' || !sessionId || !phaserContainerRef.current) {
       destroyPhaser();
       return;
     }
 
-    // Ensure fresh container before initializing Phaser
     if (gameRef.current) {
       destroyPhaser();
     }
@@ -244,9 +312,7 @@ export default function App() {
         setHp(nextHp);
         setMaxHp(nextMaxHp);
       },
-      onSectorChange: (nextSector) => {
-        setSector(nextSector);
-      },
+      onSectorChange: () => {},
       onNearbyTerminalChange: (terminalId) => {
         setNearbyTerminalId(terminalId);
       },
@@ -254,20 +320,25 @@ export default function App() {
         setSubmitError('');
         setActiveTerminalId(terminalId);
       },
+      onCommitLevel: () => {
+        handleCommitLevel();
+      },
       onGameOver: () => {
         setActiveTerminalId(null);
         setIsGameOver(true);
       },
       onPortalEnter: () => {
-        if (areAllChallengesAttempted(attemptsRef.current)) {
-          handleFinalizeRun();
-        }
+        handlePortalEnter();
       },
     };
 
     const game = createPhaserGame(phaserContainerRef.current, {
       callbacks,
+      challenges: challengesRef.current,
       attempts: attemptsRef.current,
+      currentLevel: currentLevelRef.current,
+      committedLevels: committedLevelsRef.current,
+      hp: 3,
       inputLocked: false,
       isPaused: false,
     });
@@ -277,10 +348,14 @@ export default function App() {
     return () => {
       destroyPhaser();
     };
-    // Intentionally re-init Phaser only when screen or sessionId changes
-  }, [screen, sessionId, destroyPhaser, handleFinalizeRun]);
+  }, [screen, sessionId, destroyPhaser, handleCommitLevel, handlePortalEnter]);
 
   // Sync React state -> Phaser registry
+  useEffect(() => {
+    if (!gameRef.current) return;
+    gameRef.current.registry.set('challenges', challenges);
+  }, [challenges]);
+
   useEffect(() => {
     if (!gameRef.current) return;
     gameRef.current.registry.set('attempts', attempts);
@@ -288,18 +363,27 @@ export default function App() {
 
   useEffect(() => {
     if (!gameRef.current) return;
+    gameRef.current.registry.set('committedLevels', committedLevels);
+  }, [committedLevels]);
+
+  useEffect(() => {
+    if (!gameRef.current) return;
+    gameRef.current.registry.set('currentLevel', currentLevel);
+  }, [currentLevel]);
+
+  useEffect(() => {
+    if (!gameRef.current) return;
     const locked = Boolean(
-      activeTerminalId || isPaused || isGameOver || showLeaderboard || isCompleting
+      activeTerminalId || isPaused || isGameOver || showLeaderboard || isCommitting
     );
     gameRef.current.registry.set('inputLocked', locked);
-  }, [activeTerminalId, isPaused, isGameOver, showLeaderboard, isCompleting]);
+  }, [activeTerminalId, isPaused, isGameOver, showLeaderboard, isCommitting]);
 
   useEffect(() => {
     if (!gameRef.current) return;
     gameRef.current.registry.set('isPaused', Boolean(isPaused));
   }, [isPaused]);
 
-  // Submit challenge attempt to backend
   const handleSubmitAttempt = useCallback(
     async (challengeId, selectedOptionId) => {
       if (!sessionId) return;
@@ -308,12 +392,12 @@ export default function App() {
 
       try {
         const result = await submitAttempt(sessionId, challengeId, selectedOptionId);
-
         setAttempts((prev) => ({
           ...prev,
           [challengeId]: result,
         }));
         setScore(result.totalScore ?? score);
+        if (result.maxScore) setMaxScore(result.maxScore);
 
         if (result.correct) {
           audioManager.playCorrect();
@@ -329,7 +413,6 @@ export default function App() {
     [sessionId, score]
   );
 
-  // Return to main menu cleanly
   const handleReturnToMenu = useCallback(() => {
     destroyPhaser();
     setScreen('menu');
@@ -341,10 +424,10 @@ export default function App() {
     setGlobalError('');
     setStartError('');
     setSubmitError('');
+    setCommitToast(null);
     runHealthCheck();
   }, [destroyPhaser, runHealthCheck]);
 
-  // Reboot at last checkpoint preserving active session
   const handleRebootCheckpoint = useCallback(() => {
     setIsGameOver(false);
     setHp(3);
@@ -354,7 +437,6 @@ export default function App() {
     }
   }, []);
 
-  // Restart with a fresh backend session
   const handleRestartSession = useCallback(() => {
     setIsPaused(false);
     setActiveTerminalId(null);
@@ -363,7 +445,6 @@ export default function App() {
     handleStartGame();
   }, [destroyPhaser, handleStartGame]);
 
-  // Global ESC key for pausing/resuming and closing leaderboard
   useEffect(() => {
     const onKeyDown = (e) => {
       if (e.key !== 'Escape') return;
@@ -385,7 +466,9 @@ export default function App() {
     ? getChallengeById(challenges, activeTerminalId)
     : null;
   const activeAttempt = activeTerminalId ? attempts[activeTerminalId] || null : null;
-  const allAttempted = areAllChallengesAttempted(attempts);
+  const levelConfig = getLevelConfig(currentLevel);
+  const levelCleared = areLevelChallengesAttempted(challenges, currentLevel, attempts);
+  const levelReadyToCommit = levelCleared && !committedLevels.includes(currentLevel);
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-[#040712]">
@@ -402,6 +485,19 @@ export default function App() {
           >
             <X className="w-4 h-4" />
           </button>
+        </div>
+      )}
+
+      {/* Commit Pushed / Level Banner Toast */}
+      {commitToast && (
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 w-[90%] max-w-md px-5 py-3 bg-emerald-950/95 border-2 border-emerald-400 pixel-box-green text-center animate-bounce">
+          <div className="flex items-center justify-center gap-2 text-emerald-300 font-pixel text-[11px] tracking-wider">
+            <GitCommit className="w-4 h-4 text-emerald-400" />
+            <span>{commitToast.message}</span>
+          </div>
+          {commitToast.subtext && (
+            <p className="mt-1 text-[11px] text-cyan-200">{commitToast.subtext}</p>
+          )}
         </div>
       )}
 
@@ -434,18 +530,20 @@ export default function App() {
             className="w-full h-full flex items-center justify-center"
           />
 
-          {/* Subtle CRT arcade atmosphere overlay */}
           <div className="fixed inset-0 crt-scanlines opacity-55 z-10 pointer-events-none" />
           <div className="fixed inset-0 crt-vignette z-10 pointer-events-none" />
 
-          {/* HUD */}
           <GameHUD
             playerName={playerName}
+            currentLevel={currentLevel}
+            levelName={levelConfig.name}
+            committedLevels={committedLevels}
             score={score}
+            maxScore={maxScore}
             hp={hp}
             maxHp={maxHp}
+            challenges={challenges}
             attempts={attempts}
-            sector={sector}
             nearbyTerminalId={nearbyTerminalId}
             muted={muted}
             onToggleMute={handleToggleMute}
@@ -455,11 +553,10 @@ export default function App() {
               setSubmitError('');
               setActiveTerminalId(id);
             }}
-            onFinalizeRun={handleFinalizeRun}
-            isCompleting={isCompleting}
+            onCommitLevel={handleCommitLevel}
+            isCommitting={isCommitting}
           />
 
-          {/* Debugging Terminal */}
           {activeChallenge && (
             <DebugTerminal
               challenge={activeChallenge}
@@ -471,13 +568,13 @@ export default function App() {
               }}
               isSubmitting={isSubmitting}
               submitError={submitError}
-              allAttemptedAfterThis={allAttempted}
-              onFinalizeCommit={handleFinalizeRun}
-              isCompleting={isCompleting}
+              levelReadyToCommit={levelReadyToCommit}
+              isFinalLevel={currentLevel >= TOTAL_LEVELS}
+              onCommitLevel={handleCommitLevel}
+              isCommitting={isCommitting}
             />
           )}
 
-          {/* Pause Menu */}
           {isPaused && (
             <PauseMenu
               onResume={() => setIsPaused(false)}
@@ -488,7 +585,6 @@ export default function App() {
             />
           )}
 
-          {/* Game Over */}
           {isGameOver && (
             <GameOver
               onReboot={handleRebootCheckpoint}
@@ -498,11 +594,12 @@ export default function App() {
         </div>
       )}
 
-      {/* Victory Screen */}
       {screen === 'victory' && (
         <VictoryScreen
           playerName={playerName}
           finalScore={finalScore}
+          maxScore={maxScore}
+          committedLevels={committedLevels}
           attempts={attempts}
           challenges={challenges}
           onOpenLeaderboard={handleOpenLeaderboard}
@@ -511,7 +608,6 @@ export default function App() {
         />
       )}
 
-      {/* Leaderboard Modal */}
       <LeaderboardModal
         isOpen={showLeaderboard}
         onClose={() => setShowLeaderboard(false)}

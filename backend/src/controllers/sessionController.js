@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   readChallenges,
   readLeaderboard,
@@ -7,7 +7,13 @@ import {
   writeLeaderboard,
   writeSessions
 } from "../utils/fileStorage.js";
-import { calculateTotalScore, evaluateAttempt } from "../utils/scoring.js";
+import {
+  calculateMaxScore,
+  calculateTotalScore,
+  evaluateAttempt,
+  getChallengesForLevel,
+  getTotalLevels
+} from "../utils/scoring.js";
 
 const MAX_PLAYER_NAME_LENGTH = 50;
 
@@ -15,11 +21,29 @@ function isPlainObject(value) {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
+function makeCommitHash(sessionId, level) {
+  return createHash("sha1")
+    .update(`${sessionId}:level:${level}`)
+    .digest("hex")
+    .slice(0, 7);
+}
+
+function normalizeCommittedLevels(value) {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return [...new Set(value.filter((lvl) => Number.isInteger(lvl) && lvl > 0))].sort(
+    (a, b) => a - b
+  );
+}
+
 function toPublicSession(session) {
   return {
     sessionId: session.sessionId,
     playerName: session.playerName,
     score: session.score,
+    currentLevel: session.currentLevel ?? 1,
+    committedLevels: normalizeCommittedLevels(session.committedLevels),
     status: session.status
   };
 }
@@ -49,10 +73,16 @@ export async function createSession(req, res, next) {
       });
     }
 
+    const challenges = await readChallenges();
+    const maxScore = calculateMaxScore(challenges);
+    const totalLevels = getTotalLevels(challenges);
+
     const session = {
       sessionId: randomUUID(),
       playerName: cleanedName,
       score: 0,
+      currentLevel: 1,
+      committedLevels: [],
       status: "active",
       attempts: {},
       createdAt: new Date().toISOString(),
@@ -67,7 +97,9 @@ export async function createSession(req, res, next) {
 
     return res.status(201).json({
       success: true,
-      session: toPublicSession(session)
+      session: toPublicSession(session),
+      maxScore,
+      totalLevels
     });
   } catch (error) {
     return next(error);
@@ -105,6 +137,7 @@ export async function submitAttempt(req, res, next) {
     const trimmedOptionId = selectedOptionId.trim();
 
     const challenges = await readChallenges();
+    const maxScore = calculateMaxScore(challenges);
     const challenge = challenges.find((item) => item.id === trimmedChallengeId);
 
     if (!challenge) {
@@ -158,6 +191,7 @@ export async function submitAttempt(req, res, next) {
       if (!alreadyAttempted) {
         session.attempts[challenge.id] = {
           challengeId: challenge.id,
+          level: challenge.level ?? 1,
           selectedOptionId: trimmedOptionId,
           correct,
           awardedPoints,
@@ -175,12 +209,14 @@ export async function submitAttempt(req, res, next) {
         result: {
           sessionId: session.sessionId,
           challengeId: challenge.id,
+          level: challenge.level ?? 1,
           correct,
           selectedOptionId: trimmedOptionId,
           correctOptionId: challenge.correctOptionId,
           explanation: challenge.explanation,
           awardedPoints,
           totalScore,
+          maxScore,
           alreadyAttempted
         }
       };
@@ -202,10 +238,119 @@ export async function submitAttempt(req, res, next) {
   }
 }
 
+export async function commitLevel(req, res, next) {
+  try {
+    const { sessionId } = req.params;
+    const challenges = await readChallenges();
+    const totalLevels = getTotalLevels(challenges);
+    const maxScore = calculateMaxScore(challenges);
+
+    const rawLevel = req.body?.level;
+    const level = Number(rawLevel);
+    if (!Number.isInteger(level) || level < 1 || level > totalLevels) {
+      return res.status(400).json({
+        success: false,
+        message: `level is required and must be an integer between 1 and ${totalLevels}.`
+      });
+    }
+
+    const levelChallenges = getChallengesForLevel(challenges, level);
+    if (levelChallenges.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: `No challenges configured for level ${level}.`
+      });
+    }
+
+    const outcome = await withStoreLock("sessions", async () => {
+      const sessions = await readSessions();
+      const session = sessions[sessionId];
+
+      if (!session) {
+        return { status: 404, message: `Session not found: ${sessionId}` };
+      }
+
+      if (session.status !== "active") {
+        return {
+          status: 409,
+          message: "Cannot commit a level on a completed session."
+        };
+      }
+
+      if (!session.attempts || typeof session.attempts !== "object") {
+        session.attempts = {};
+      }
+
+      const missingIds = levelChallenges
+        .filter((challenge) => !Object.prototype.hasOwnProperty.call(session.attempts, challenge.id))
+        .map((challenge) => challenge.id);
+
+      if (missingIds.length > 0) {
+        return {
+          status: 400,
+          message: `Clear all terminals on Level ${level} before committing (${missingIds.length} remaining).`
+        };
+      }
+
+      const committedLevels = normalizeCommittedLevels(session.committedLevels);
+      const alreadyCommitted = committedLevels.includes(level);
+      if (!alreadyCommitted) {
+        committedLevels.push(level);
+        committedLevels.sort((a, b) => a - b);
+      }
+
+      const score = calculateTotalScore(session.attempts, challenges);
+      const nextLevel = Math.min(totalLevels, level + 1);
+      session.score = score;
+      session.committedLevels = committedLevels;
+      session.currentLevel = Math.max(session.currentLevel ?? 1, nextLevel);
+      session.lastCommitAt = new Date().toISOString();
+
+      await writeSessions(sessions);
+
+      const commitHash = makeCommitHash(session.sessionId, level);
+
+      return {
+        status: 200,
+        commit: {
+          sessionId: session.sessionId,
+          level,
+          alreadyCommitted,
+          score,
+          maxScore,
+          committedLevels,
+          nextLevel,
+          isFinalLevel: level >= totalLevels,
+          commitHash,
+          message: `Commit Pushed to Branch! (${commitHash})`
+        },
+        session: toPublicSession(session)
+      };
+    });
+
+    if (outcome.status !== 200) {
+      return res.status(outcome.status).json({
+        success: false,
+        message: outcome.message
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      commit: outcome.commit,
+      session: outcome.session
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
 export async function completeSession(req, res, next) {
   try {
     const { sessionId } = req.params;
     const challenges = await readChallenges();
+    const maxScore = calculateMaxScore(challenges);
+    const totalLevels = getTotalLevels(challenges);
 
     const outcome = await withStoreLock("sessions", async () => {
       const sessions = await readSessions();
@@ -216,7 +361,24 @@ export async function completeSession(req, res, next) {
       }
 
       const finalScore = calculateTotalScore(session.attempts, challenges);
+      const committedLevels = normalizeCommittedLevels(session.committedLevels);
+
+      // Record final level as committed if all its challenges were attempted
+      const finalLevelChallenges = getChallengesForLevel(challenges, totalLevels);
+      const allFinalAttempted =
+        finalLevelChallenges.length > 0 &&
+        session.attempts &&
+        finalLevelChallenges.every((challenge) =>
+          Object.prototype.hasOwnProperty.call(session.attempts, challenge.id)
+        );
+      if (allFinalAttempted && !committedLevels.includes(totalLevels)) {
+        committedLevels.push(totalLevels);
+        committedLevels.sort((a, b) => a - b);
+      }
+
       session.score = finalScore;
+      session.committedLevels = committedLevels;
+      session.currentLevel = Math.max(session.currentLevel ?? 1, totalLevels);
       session.status = "completed";
 
       if (!session.completedAt) {
@@ -254,7 +416,9 @@ export async function completeSession(req, res, next) {
 
     return res.status(200).json({
       success: true,
-      session: toPublicSession(outcome.session)
+      session: toPublicSession(outcome.session),
+      maxScore,
+      totalLevels
     });
   } catch (error) {
     return next(error);

@@ -1,20 +1,19 @@
 import Phaser from 'phaser';
 import audioManager from '../systems/audioManager.js';
+import { MAX_HP } from '../config.js';
+import { FLOOR_Y, WORLD_HEIGHT, getLevelConfig } from '../levels.js';
 import {
-  CHALLENGE_META,
-  CHALLENGE_ORDER,
-  areAllChallengesAttempted,
+  areLevelChallengesAttempted,
+  getCategoryMeta,
+  getChallengesForLevel,
 } from '../systems/challengeManager.js';
 
-const WORLD_WIDTH = 2780;
-const WORLD_HEIGHT = 540;
-const FLOOR_Y = 476;
 const GRAVITY = 1120;
-const MOVE_SPEED = 245;
-const JUMP_VELOCITY = -490;
+const MOVE_SPEED = 250;
+const JUMP_VELOCITY = -495;
 const COYOTE_TIME_MS = 115;
 const JUMP_BUFFER_MS = 115;
-const MAX_HP = 3;
+const INVULNERABLE_MS = 1500;
 
 export default class DungeonScene extends Phaser.Scene {
   constructor() {
@@ -23,172 +22,211 @@ export default class DungeonScene extends Phaser.Scene {
 
   init() {
     this.callbacks = this.game.registry.get('callbacks') || {};
+    this.allChallenges = this.game.registry.get('challenges') || [];
     this.attempts = { ...(this.game.registry.get('attempts') || {}) };
+    this.currentLevel = Number(this.game.registry.get('currentLevel')) || 1;
+    this.committedLevels = [...(this.game.registry.get('committedLevels') || [])];
+    this.levelConfig = getLevelConfig(this.currentLevel);
+    this.levelChallenges = getChallengesForLevel(this.allChallenges, this.currentLevel);
+
     this.inputLocked = Boolean(this.game.registry.get('inputLocked'));
-    this.isPaused = false;
+    this.isPaused = Boolean(this.game.registry.get('isPaused'));
     this.isDead = false;
-    this.hp = MAX_HP;
+    const savedHp = Number(this.game.registry.get('hp'));
+    this.hp = Number.isFinite(savedHp) && savedHp > 0 ? Math.min(MAX_HP, savedHp) : MAX_HP;
     this.invulnerableUntil = 0;
     this.coyoteTimer = 0;
     this.jumpBufferTimer = 0;
     this.wasGrounded = false;
     this.lastStepAt = 0;
-    this.checkpoint = { x: 120, y: FLOOR_Y - 40 };
+    // Initial checkpoint for this floor is the level's spawn point
+    this.checkpoint = { ...this.levelConfig.spawn };
+    this.checkpointedTerminals = new Set();
+    this.commitCheckpointed = this.committedLevels.includes(this.currentLevel);
     this.nearbyTerminalId = null;
-    this.gates = {};
+    this.nearCommitTerminal = false;
     this.terminals = {};
     this.checkpointSprites = [];
     this.movingPlatforms = [];
-    this.glitchTexts = [];
-    this.rainColumns = [];
+    this.enemies = [];
     this.portalTriggered = false;
-    this.currentSector = 'SECTOR 01';
-    this.worldRestored = false;
-    this.lastMovingX = 0;
+    this.portalUnlocked = false;
+    this.commitReady = false;
   }
 
   create() {
-    this.physics.world.setBounds(0, 0, WORLD_WIDTH, WORLD_HEIGHT + 160);
-    this.cameras.main.setBounds(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+    const cfg = this.levelConfig;
+    this.physics.world.setBounds(0, 0, cfg.worldWidth, WORLD_HEIGHT + 180);
+    this.cameras.main.setBounds(0, 0, cfg.worldWidth, WORLD_HEIGHT);
     this.cameras.main.setBackgroundColor('#040712');
 
     this.buildBackground();
+    this.buildAlcoves();
     this.buildLevelGeometry();
     this.buildHazards();
     this.buildCheckpoints();
-    this.buildTerminalsAndGates();
+    this.buildTerminals();
+    this.buildCommitTerminal();
     this.buildExitPortal();
+    this.buildEnemies();
     this.buildPlayer();
     this.buildAmbientEffects();
     this.bindControls();
     this.setupRegistryListeners();
 
-    // Follow player smoothly
-    this.cameras.main.startFollow(this.player, true, 0.1, 0.08);
-    this.cameras.main.setDeadzone(80, 40);
+    // Smooth camera following across the expanded dungeon (horizontal + vertical)
+    this.cameras.main.startFollow(this.player, true, 0.08, 0.08);
+    this.cameras.main.setDeadzone(70, 35);
 
-    // Sync initial state from registry (in case challenges were already attempted)
-    this.syncWorldWithAttempts();
+    this.syncWorldState(false);
 
-    // Notify React of initial HP & sector
     this.emitHealth();
-    this.emitSector('SECTOR 01');
+    this.emitSector(`LVL ${cfg.level} · ${cfg.name}`);
   }
 
   buildBackground() {
-    // Deep cyber gradient sky
+    const cfg = this.levelConfig;
+
     const sky = this.add.graphics();
-    sky.fillGradientStyle(0x030510, 0x030510, 0x091330, 0x160a2e, 1);
+    sky.fillGradientStyle(cfg.skyTop, cfg.skyTop, cfg.skyBottom, 0x100824, 1);
     sky.fillRect(0, 0, 960, 540);
     sky.setScrollFactor(0);
     sky.setDepth(-30);
 
-    // Distant neon moon / core ring
+    // Distant neon ring
     const core = this.add.graphics();
-    core.fillStyle(0x22d3ee, 0.06);
+    core.fillStyle(cfg.accentInt, 0.07);
     core.fillCircle(740, 140, 110);
-    core.lineStyle(2, 0x22d3ee, 0.18);
+    core.lineStyle(2, cfg.accentInt, 0.22);
     core.strokeCircle(740, 140, 92);
-    core.lineStyle(1, 0xa855f7, 0.25);
+    core.lineStyle(1, cfg.hazardTint, 0.22);
     core.strokeCircle(740, 140, 68);
-    core.setScrollFactor(0.05);
+    core.setScrollFactor(0.04);
     core.setDepth(-28);
 
-    // Parallax far skyline / server megastructures
+    // Parallax far skyline wide enough for huge dungeons
     const farCity = this.add.graphics();
-    farCity.setScrollFactor(0.18);
+    farCity.setScrollFactor(0.16);
     farCity.setDepth(-25);
-    const farColors = [0x091129, 0x0c1633, 0x111235];
-    for (let x = -40; x < 1600; x += 68) {
-      const h = 110 + ((x * 37) % 190);
+    const farMaxX = Math.ceil(cfg.worldWidth * 0.2) + 1200;
+    const farColors = [0x091129, 0x0d1532, 0x141132];
+    for (let x = -40; x < farMaxX; x += 68) {
+      const h = 140 + (((x + cfg.level * 53) * 37) % 210);
       const w = 42 + ((x * 13) % 28);
-      const color = farColors[Math.abs(x) % farColors.length];
+      const color = farColors[Math.abs(x + cfg.level) % farColors.length];
       farCity.fillStyle(color, 1);
-      farCity.fillRect(x, 540 - h, w, h);
-      // Glowing server window strips
-      for (let wy = 540 - h + 12; wy < 470; wy += 18) {
+      farCity.fillRect(x, WORLD_HEIGHT - h, w, h);
+      for (let wy = WORLD_HEIGHT - h + 14; wy < FLOOR_Y; wy += 18) {
         if ((wy + x) % 3 === 0) {
-          farCity.fillStyle(wy % 2 === 0 ? 0x22d3ee : 0xa855f7, 0.18);
+          farCity.fillStyle(wy % 2 === 0 ? cfg.accentInt : cfg.hazardTint, 0.16);
           farCity.fillRect(x + 8, wy, w - 16, 3);
         }
       }
     }
 
-    // Parallax mid-ground server racks & hanging cables
+    // Parallax server pillars wide enough for entire dungeon
     const midCity = this.add.graphics();
-    midCity.setScrollFactor(0.4);
+    midCity.setScrollFactor(0.36);
     midCity.setDepth(-20);
-    for (let x = 20; x < 2100; x += 150) {
-      const pillarH = 260 + ((x * 19) % 140);
-      midCity.fillStyle(0x070d20, 0.95);
-      midCity.fillRect(x, 540 - pillarH, 52, pillarH);
+    const midMaxX = Math.ceil(cfg.worldWidth * 0.4) + 1200;
+    for (let x = 20; x < midMaxX; x += 155) {
+      const pillarH = 290 + (((x + cfg.level * 41) * 19) % 160);
+      midCity.fillStyle(0x070d20, 0.92);
+      midCity.fillRect(x, WORLD_HEIGHT - pillarH, 54, pillarH);
       midCity.lineStyle(1, 0x1e3a5f, 0.45);
-      midCity.strokeRect(x, 540 - pillarH, 52, pillarH);
-      // Blinking accent strips
-      for (let y = 540 - pillarH + 14; y < 480; y += 22) {
-        const c = (x + y) % 5 === 0 ? 0xff3b5c : (x + y) % 2 === 0 ? 0x22f58f : 0x22d3ee;
-        midCity.fillStyle(c, 0.32);
+      midCity.strokeRect(x, WORLD_HEIGHT - pillarH, 54, pillarH);
+      for (let y = WORLD_HEIGHT - pillarH + 14; y < FLOOR_Y; y += 22) {
+        const c = (x + y) % 5 === 0 ? 0xff3b5c : (x + y) % 2 === 0 ? cfg.accentInt : 0x22d3ee;
+        midCity.fillStyle(c, 0.28);
         midCity.fillRect(x + 10, y, 8, 3);
         midCity.fillRect(x + 24, y, 18, 3);
       }
     }
 
-    // Faint horizon grid
+    // World cyber grid
     const grid = this.add.graphics();
     grid.setScrollFactor(0.5);
     grid.setDepth(-15);
-    grid.lineStyle(1, 0x22d3ee, 0.05);
-    for (let x = 0; x < WORLD_WIDTH; x += 64) {
+    grid.lineStyle(1, cfg.accentInt, 0.05);
+    const gridMaxX = Math.ceil(cfg.worldWidth * 0.55) + 1000;
+    for (let x = 0; x < gridMaxX; x += 64) {
       grid.lineBetween(x, 0, x, WORLD_HEIGHT);
     }
     for (let y = 0; y < WORLD_HEIGHT; y += 64) {
-      grid.lineBetween(0, y, WORLD_WIDTH, y);
+      grid.lineBetween(0, y, gridMaxX, y);
     }
 
-    // World sector neon wall signs
-    const signs = [
-      { x: 140, y: 260, title: 'BOOT // 00', sub: 'RESTORE THE LAST COMMIT', color: '#22f58f' },
-      { x: 640, y: 225, title: 'SECTOR 01', sub: 'SYNTAX GATE', color: '#22d3ee' },
-      { x: 1240, y: 215, title: 'SECTOR 02', sub: 'LOGIC MAZE', color: '#a855f7' },
-      { x: 2110, y: 205, title: 'SECTOR 03', sub: 'RUNTIME CORE', color: '#ff3b5c' },
-    ];
-    signs.forEach((s) => {
+    // Level & room neon wall signage
+    cfg.signs.forEach((s) => {
       this.add
         .text(s.x, s.y, s.title, {
           fontFamily: '"Press Start 2P", monospace',
-          fontSize: '14px',
-          color: s.color,
+          fontSize: '13px',
+          color: cfg.accentHex,
         })
-        .setAlpha(0.32)
+        .setAlpha(0.36)
         .setDepth(-10);
       this.add
-        .text(s.x, s.y + 24, s.sub, {
+        .text(s.x, s.y + 22, s.sub, {
           fontFamily: '"JetBrains Mono", monospace',
           fontSize: '11px',
-          color: '#94a3b8',
+          color: '#cbd5e1',
         })
-        .setAlpha(0.4)
+        .setAlpha(0.42)
         .setDepth(-10);
     });
 
-    // World ambient tint overlay (subtle red corruption until all 3 solved)
     this.corruptionOverlay = this.add
-      .rectangle(480, 270, 960, 540, 0xff2244, 0.04)
+      .rectangle(480, 270, 960, 540, cfg.hazardTint, 0.03)
       .setScrollFactor(0)
       .setDepth(40);
   }
 
-  addSolidRow(startX, y, count, texture = 'tile-floor', fillBelow = true) {
-    for (let i = 0; i < count; i++) {
-      const tx = startX + i * 32 + 16;
+  buildAlcoves() {
+    const cfg = this.levelConfig;
+    const g = this.add.graphics();
+    g.setDepth(-6);
+
+    (cfg.alcoves || []).forEach((alc) => {
+      g.fillStyle(0x050b1d, 0.72);
+      g.fillRect(alc.x, alc.y, alc.w, alc.h);
+      g.lineStyle(2, cfg.accentInt, 0.25);
+      g.strokeRect(alc.x, alc.y, alc.w, alc.h);
+      // Inner decorative frame
+      g.lineStyle(1, 0x1e3a5f, 0.4);
+      g.strokeRect(alc.x + 10, alc.y + 10, alc.w - 20, alc.h - 20);
+      // Ceiling lamp bar
+      g.fillStyle(cfg.accentInt, 0.45);
+      g.fillRect(alc.x + 30, alc.y + 6, alc.w - 60, 3);
+
+      this.add
+        .text(alc.x + alc.w / 2, alc.y + 22, alc.label, {
+          fontFamily: '"JetBrains Mono", monospace',
+          fontSize: '9px',
+          color: cfg.accentHex,
+        })
+        .setOrigin(0.5)
+        .setAlpha(0.5)
+        .setDepth(-5);
+    });
+
+    // Archway pillars framing room entrances/exits
+    (cfg.rooms || []).forEach((room) => {
+      g.fillStyle(0x0f1a33, 0.85);
+      g.fillRect(room.startX + 4, FLOOR_Y - 190, 14, 190);
+      g.fillStyle(cfg.accentInt, 0.3);
+      g.fillRect(room.startX + 10, FLOOR_Y - 190, 2, 190);
+    });
+  }
+
+  addSolidSpan(startX, endX, y = FLOOR_Y, texture = 'tile-floor') {
+    for (let x = startX; x < endX; x += 32) {
+      const tx = x + 16;
       const tile = this.solidPlatforms.create(tx, y + 16, texture);
       tile.refreshBody();
-      if (fillBelow && y + 32 < WORLD_HEIGHT) {
-        const sub = this.add.image(tx, y + 48, 'tile-under').setDepth(-1);
-        sub.setDisplaySize(32, 32);
-        if (y + 64 < WORLD_HEIGHT) {
-          this.add.image(tx, y + 80, 'tile-under').setDepth(-1);
-        }
+      if (y + 48 < WORLD_HEIGHT + 32) {
+        this.add.image(tx, y + 48, 'tile-under').setDepth(-1);
+        this.add.image(tx, y + 80, 'tile-under').setDepth(-1);
       }
     }
   }
@@ -202,166 +240,102 @@ export default class DungeonScene extends Phaser.Scene {
   }
 
   buildLevelGeometry() {
+    const cfg = this.levelConfig;
     this.solidPlatforms = this.physics.add.staticGroup();
 
-    // Sector 0 & 1 main floors
-    this.addSolidRow(0, FLOOR_Y, 16); // x: 0 .. 512
-    // Gap with glitch pit at 512..608 (width = 96, easy jump!)
-    this.addFloatingPlatform(528, 434, 2); // safety stepping stone
-    this.addSolidRow(608, FLOOR_Y, 14); // x: 608 .. 1056
-
-    // Step up to Terminal 1 deck
-    this.addFloatingPlatform(648, 436, 3); // x: 648..744
-    this.addSolidRow(768, 396, 7); // x: 768..992 (Terminal 1 sits at 850, 396)
-    // Solid bridge under Terminal 1 deck (prevents bypassing Gate 1 underneath)
-    for (let x = 768; x < 992; x += 32) {
-      const sub1 = this.solidPlatforms.create(x + 16, 444, 'tile-under');
-      sub1.refreshBody();
-      sub1.setDepth(-1);
-      const sub2 = this.solidPlatforms.create(x + 16, 476, 'tile-under');
-      sub2.refreshBody();
-      sub2.setDepth(-1);
-    }
-
-    // Sector 2: Logic Maze
-    this.addSolidRow(992, FLOOR_Y, 6); // x: 992 .. 1184 (checkpoint at 1045)
-    // Glitch zone below 1184..1664
-    this.addSolidRow(1184, FLOOR_Y + 12, 15, 'tile-under', true);
-
-    this.addFloatingPlatform(1152, 420, 4); // x: 1152..1280
-    this.addFloatingPlatform(1344, 368, 5); // x: 1344..1504
-
-    // Moving horizontal data bridge between 1516..1650
-    const bridge = this.physics.add.image(1580, 386, 'tile-moving');
-    bridge.setImmovable(true);
-    bridge.body.setAllowGravity(false);
-    bridge.setDepth(2);
-    this.movingPlatforms.push({
-      sprite: bridge,
-      minX: 1554,
-      maxX: 1620,
-      speed: 55,
-      dir: 1,
-      prevX: 1580,
+    cfg.floorSpans.forEach((span) => {
+      this.addSolidSpan(span.startX, span.endX, FLOOR_Y, 'tile-floor');
     });
 
-    // Terminal 2 deck
-    this.addSolidRow(1664, 360, 7); // x: 1664..1888 (Terminal 2 at 1740, 360)
-    for (let x = 1664; x < 1888; x += 32) {
-      const sub1 = this.solidPlatforms.create(x + 16, 408, 'tile-under');
-      sub1.refreshBody();
-      sub1.setDepth(-1);
-      const sub2 = this.solidPlatforms.create(x + 16, 440, 'tile-under');
-      sub2.refreshBody();
-      sub2.setDepth(-1);
-      const sub3 = this.solidPlatforms.create(x + 16, 472, 'tile-under');
-      sub3.refreshBody();
-      sub3.setDepth(-1);
-    }
+    cfg.floatingPlatforms.forEach((plat) => {
+      this.addFloatingPlatform(plat.x, plat.y, plat.count);
+    });
 
-    // Sector 3: Runtime Core
-    this.addSolidRow(1888, FLOOR_Y, 5); // x: 1888..2048 (checkpoint at 1945)
-    // Glitch hazard floor below 2048..2352
-    this.addSolidRow(2048, FLOOR_Y + 12, 10, 'tile-under', true);
+    cfg.movingPlatforms.forEach((mpCfg) => {
+      const bridge = this.physics.add.image(mpCfg.x, mpCfg.y, 'tile-moving');
+      bridge.setImmovable(true);
+      bridge.body.setAllowGravity(false);
+      bridge.setDepth(2);
+      this.movingPlatforms.push({
+        sprite: bridge,
+        minX: mpCfg.minX,
+        maxX: mpCfg.maxX,
+        speed: mpCfg.speed,
+        dir: 1,
+        prevX: mpCfg.x,
+      });
+    });
 
-    this.addFloatingPlatform(2016, 420, 4); // x: 2016..2144
-    this.addFloatingPlatform(2192, 376, 4); // x: 2192..2320
-
-    // Core Deck (Terminal 3 at 2470, Exit Portal at 2628)
-    this.addSolidRow(2352, 340, 13); // x: 2352..2768
-    for (let x = 2352; x < 2768; x += 32) {
-      for (let y = 388; y < 520; y += 32) {
-        if (x === 2352) {
-          const wall = this.solidPlatforms.create(x + 16, y + 16, 'tile-under');
-          wall.refreshBody();
-          wall.setDepth(-1);
-        } else {
-          this.add.image(x + 16, y + 16, 'tile-under').setDepth(-1);
-        }
-      }
-    }
-
-    // Subtle neon guide arrows painted on world floor
-    const hints = [
-      { x: 240, y: 446, text: '[D / →] MOVE   [SPACE] JUMP' },
-      { x: 790, y: 318, text: 'PRESS [E]' },
-      { x: 1682, y: 282, text: 'PRESS [E]' },
-      { x: 2412, y: 262, text: 'PRESS [E]' },
-    ];
-    hints.forEach((h) => {
+    if (cfg.level === 1) {
       this.add
-        .text(h.x, h.y, h.text, {
+        .text(90, FLOOR_Y - 34, '[A/D] MOVE   [SPACE] JUMP   [E] TERMINAL / COMMIT', {
           fontFamily: '"JetBrains Mono", monospace',
           fontSize: '10px',
           color: '#22d3ee',
         })
-        .setAlpha(0.65)
+        .setAlpha(0.75)
         .setDepth(1);
-    });
+    }
   }
 
   buildHazards() {
+    const cfg = this.levelConfig;
     this.hazards = this.physics.add.staticGroup();
 
-    const addSpikeStrip = (startX, y, count) => {
-      for (let i = 0; i < count; i++) {
-        const s = this.hazards.create(startX + i * 32 + 16, y - 10, 'hazard-spike');
+    cfg.pits.forEach((pit) => {
+      for (let x = pit.startX; x < pit.endX; x += 32) {
+        const s = this.hazards.create(x + 16, FLOOR_Y + 34, 'hazard-spike');
         s.setSize(26, 14);
         s.setOffset(3, 10);
         s.refreshBody();
         s.setDepth(3);
       }
-    };
-
-    // Sector 1 small pit hazard
-    addSpikeStrip(512, FLOOR_Y + 38, 3);
-    // Sector 2 logic maze floor hazard
-    addSpikeStrip(1184, FLOOR_Y + 14, 15);
-    // Sector 3 runtime core floor hazard
-    addSpikeStrip(2048, FLOOR_Y + 14, 10);
+    });
   }
 
   buildCheckpoints() {
-    const locs = [
-      { x: 1050, y: FLOOR_Y, id: 'cp-1' },
-      { x: 1945, y: FLOOR_Y, id: 'cp-2' },
-    ];
-    locs.forEach((loc) => {
+    const cfg = this.levelConfig;
+    cfg.checkpoints.forEach((loc) => {
       const sprite = this.add.image(loc.x, loc.y - 18, 'checkpoint-off').setDepth(2);
       this.checkpointSprites.push({ ...loc, sprite, activated: false });
     });
   }
 
-  buildTerminalsAndGates() {
-    CHALLENGE_ORDER.forEach((id, idx) => {
-      const meta = CHALLENGE_META[id];
+  buildTerminals() {
+    const cfg = this.levelConfig;
+
+    this.levelChallenges.forEach((challenge, idx) => {
+      const spot = cfg.terminals[idx] || {
+        x: 500 + idx * 600,
+        y: FLOOR_Y,
+      };
+      const meta = getCategoryMeta(challenge.category);
+
       const sprite = this.add
-        .image(meta.terminalX, meta.terminalY - 26, 'terminal-corrupted')
+        .image(spot.x, spot.y - 26, 'terminal-corrupted')
         .setDepth(4);
 
-      // Soft pulsing halo behind terminal
       const halo = this.add
-        .circle(meta.terminalX, meta.terminalY - 28, 34, meta.accentInt, 0.14)
+        .circle(spot.x, spot.y - 28, 34, meta.accentInt, 0.16)
         .setDepth(2);
       this.tweens.add({
         targets: halo,
         scale: { from: 0.9, to: 1.2 },
-        alpha: { from: 0.08, to: 0.24 },
-        duration: 1400,
+        alpha: { from: 0.08, to: 0.26 },
+        duration: 1350,
         yoyo: true,
         repeat: -1,
       });
 
-      // Floating prompt badge above terminal (visible when nearby)
       const promptContainer = this.add
-        .container(meta.terminalX, meta.terminalY - 76)
+        .container(spot.x, spot.y - 76)
         .setDepth(20)
         .setVisible(false);
       const badgeBg = this.add
-        .rectangle(0, 0, 134, 24, 0x050a1b, 0.92)
+        .rectangle(0, 0, 146, 24, 0x050a1b, 0.94)
         .setStrokeStyle(2, meta.accentInt, 1);
       const badgeText = this.add
-        .text(0, 0, '[E] DEBUG NODE', {
+        .text(0, 0, `[E] ${meta.short} TERMINAL`, {
           fontFamily: '"JetBrains Mono", monospace',
           fontSize: '10px',
           fontStyle: 'bold',
@@ -372,26 +346,27 @@ export default class DungeonScene extends Phaser.Scene {
 
       this.tweens.add({
         targets: promptContainer,
-        y: meta.terminalY - 82,
+        y: spot.y - 82,
         duration: 700,
         yoyo: true,
         repeat: -1,
         ease: 'Sine.easeInOut',
       });
 
-      // Static label beneath terminal
       const tag = this.add
-        .text(meta.terminalX, meta.terminalY + 14, `0${idx + 1} · ${id.toUpperCase()}`, {
+        .text(spot.x, spot.y + 13, meta.label, {
           fontFamily: '"JetBrains Mono", monospace',
-          fontSize: '9px',
+          fontSize: '8px',
           color: meta.accentHex,
         })
         .setOrigin(0.5)
         .setDepth(5);
 
-      this.terminals[id] = {
-        id,
+      this.terminals[challenge.id] = {
+        id: challenge.id,
         meta,
+        x: spot.x,
+        y: spot.y,
         sprite,
         halo,
         promptContainer,
@@ -400,45 +375,78 @@ export default class DungeonScene extends Phaser.Scene {
         tag,
       };
     });
+  }
 
-    // Laser firewall gates after Terminal 1 and Terminal 2 (unlock once attempted)
-    this.gateGroup = this.physics.add.staticGroup();
+  buildCommitTerminal() {
+    const spot = this.levelConfig.commitTerminal;
+    this.commitX = spot.x;
+    this.commitY = spot.y;
 
-    const makeGate = (challengeId, x, bottomY) => {
-      // Visual emitter pylon cap above gate
-      this.add
-        .rectangle(x, bottomY - 128, 22, 10, 0x1e293b)
-        .setStrokeStyle(1, 0x475569)
-        .setDepth(7);
-      const beam = this.gateGroup.create(x, bottomY - 64, 'gate-beam');
-      beam.refreshBody();
-      beam.setDepth(6);
-      const label = this.add
-        .text(x, bottomY - 144, 'LOCKED', {
-          fontFamily: '"Press Start 2P", monospace',
-          fontSize: '7px',
-          color: '#ff3b5c',
-        })
-        .setOrigin(0.5)
-        .setDepth(7);
-      this.gates[challengeId] = { beam, label, open: false };
-    };
+    this.commitSprite = this.add
+      .image(spot.x, spot.y - 29, 'commit-locked')
+      .setDepth(5);
+    this.commitHalo = this.add
+      .circle(spot.x, spot.y - 30, 38, 0x475569, 0.12)
+      .setDepth(2);
 
-    makeGate('syntax-01', 964, 396);
-    makeGate('logic-01', 1860, 360);
+    this.tweens.add({
+      targets: this.commitHalo,
+      scale: { from: 0.92, to: 1.24 },
+      alpha: { from: 0.1, to: 0.3 },
+      duration: 1100,
+      yoyo: true,
+      repeat: -1,
+    });
+
+    this.commitLabel = this.add
+      .text(spot.x, spot.y - 72, 'CLEAR NODES', {
+        fontFamily: '"Press Start 2P", monospace',
+        fontSize: '7px',
+        color: '#94a3b8',
+      })
+      .setOrigin(0.5)
+      .setDepth(7);
+
+    this.commitPrompt = this.add
+      .container(spot.x, spot.y - 90)
+      .setDepth(22)
+      .setVisible(false);
+    const bg = this.add
+      .rectangle(0, 0, 152, 24, 0x052e16, 0.95)
+      .setStrokeStyle(2, 0x22f58f, 1);
+    const text = this.add
+      .text(0, 0, this.currentLevel === 10 ? '[E] LAST COMMIT' : '[E] PUSH COMMIT', {
+        fontFamily: '"JetBrains Mono", monospace',
+        fontSize: '10px',
+        fontStyle: 'bold',
+        color: '#bbf7d0',
+      })
+      .setOrigin(0.5);
+    this.commitPrompt.add([bg, text]);
+
+    this.add
+      .text(spot.x, spot.y + 13, 'GIT COMMIT', {
+        fontFamily: '"JetBrains Mono", monospace',
+        fontSize: '8px',
+        color: '#22f58f',
+      })
+      .setOrigin(0.5)
+      .setDepth(5);
   }
 
   buildExitPortal() {
-    this.portalX = 2640;
-    this.portalY = 340;
+    const spot = this.levelConfig.portal;
+    this.portalX = spot.x;
+    this.portalY = spot.y;
+
     this.portalSprite = this.add
       .image(this.portalX, this.portalY - 42, 'portal-locked')
       .setDepth(3);
     this.portalHalo = this.add
-      .circle(this.portalX, this.portalY - 42, 48, 0xff3b5c, 0.1)
+      .circle(this.portalX, this.portalY - 42, 48, 0xff3b5c, 0.12)
       .setDepth(2);
     this.portalLabel = this.add
-      .text(this.portalX, this.portalY - 96, 'CORE LOCKED', {
+      .text(this.portalX, this.portalY - 98, 'PORTAL LOCKED', {
         fontFamily: '"Press Start 2P", monospace',
         fontSize: '8px',
         color: '#ff3b5c',
@@ -456,8 +464,54 @@ export default class DungeonScene extends Phaser.Scene {
     });
   }
 
+  buildEnemies() {
+    const cfg = this.levelConfig;
+    this.enemyGroup = this.physics.add.group({ allowGravity: false, immovable: true });
+
+    cfg.enemies.forEach((eCfg) => {
+      const isHunter = eCfg.kind === 'hunter';
+      const sprite = this.enemyGroup.create(
+        eCfg.x,
+        eCfg.y,
+        isHunter ? 'enemy-hunter-0' : 'enemy-bug-0'
+      );
+      sprite.setDepth(8);
+      sprite.body.setAllowGravity(false);
+      sprite.body.setSize(20, 20);
+      sprite.body.setOffset(4, 6);
+      sprite.play(isHunter ? 'enemy-hunter-walk' : 'enemy-bug-walk');
+
+      const alert = this.add
+        .text(eCfg.x, eCfg.y - 24, '!', {
+          fontFamily: '"Press Start 2P", monospace',
+          fontSize: '10px',
+          color: '#fde047',
+        })
+        .setOrigin(0.5)
+        .setDepth(12)
+        .setVisible(false);
+
+      this.enemies.push({
+        sprite,
+        alert,
+        minX: eCfg.minX,
+        maxX: eCfg.maxX,
+        leashMinX: Math.max(40, eCfg.minX - 75),
+        leashMaxX: Math.min(cfg.worldWidth - 40, eCfg.maxX + 75),
+        speed: eCfg.speed,
+        chaseRange: eCfg.chaseRange || 0,
+        dir: Math.random() > 0.5 ? 1 : -1,
+        isChasing: false,
+      });
+    });
+  }
+
   buildPlayer() {
-    this.player = this.physics.add.sprite(this.checkpoint.x, this.checkpoint.y, 'player-idle-0');
+    this.player = this.physics.add.sprite(
+      this.checkpoint.x,
+      this.checkpoint.y,
+      'player-idle-0'
+    );
     this.player.setDepth(10);
     this.player.body.setGravityY(GRAVITY);
     this.player.body.setSize(14, 28);
@@ -465,15 +519,13 @@ export default class DungeonScene extends Phaser.Scene {
     this.player.setCollideWorldBounds(true);
     this.player.play('hero-idle');
 
-    // Collisions
     this.physics.add.collider(this.player, this.solidPlatforms);
-    this.physics.add.collider(this.player, this.gateGroup);
     this.movingPlatforms.forEach((mp) => {
       this.physics.add.collider(this.player, mp.sprite);
     });
-    this.physics.add.overlap(this.player, this.hazards, () => this.onHitHazard());
+    this.physics.add.overlap(this.player, this.hazards, () => this.onHitHazard(false));
+    this.physics.add.overlap(this.player, this.enemyGroup, () => this.onHitHazard(true));
 
-    // Particle emitters
     this.dustEmitter = this.add.particles(0, 0, 'pixel-blue', {
       speed: { min: 20, max: 70 },
       angle: { min: 200, max: 340 },
@@ -484,13 +536,22 @@ export default class DungeonScene extends Phaser.Scene {
     this.dustEmitter.setDepth(9);
 
     this.glitchBurst = this.add.particles(0, 0, 'pixel-red', {
-      speed: { min: 60, max: 200 },
+      speed: { min: 70, max: 220 },
       angle: { min: 0, max: 360 },
-      lifespan: 450,
-      scale: { start: 1.2, end: 0 },
+      lifespan: 460,
+      scale: { start: 1.3, end: 0 },
       emitting: false,
     });
     this.glitchBurst.setDepth(15);
+
+    this.teleportBurst = this.add.particles(0, 0, 'pixel-blue', {
+      speed: { min: 60, max: 190 },
+      angle: { min: 0, max: 360 },
+      lifespan: 420,
+      scale: { start: 1.2, end: 0 },
+      emitting: false,
+    });
+    this.teleportBurst.setDepth(15);
 
     this.healBurst = this.add.particles(0, 0, 'pixel-green', {
       speed: { min: 40, max: 160 },
@@ -503,48 +564,47 @@ export default class DungeonScene extends Phaser.Scene {
   }
 
   buildAmbientEffects() {
-    // Digital rain particles across the viewport
     this.rainEmitter = this.add.particles(0, 0, 'pixel-blue', {
       x: { min: 0, max: 960 },
       y: -10,
       speedY: { min: 90, max: 170 },
-      alpha: { start: 0.25, end: 0 },
+      alpha: { start: 0.22, end: 0 },
       scale: { start: 0.6, end: 0.3 },
       lifespan: 3400,
-      frequency: 110,
+      frequency: 115,
       quantity: 1,
     });
     this.rainEmitter.setScrollFactor(0);
     this.rainEmitter.setDepth(-5);
+  }
 
-    // Floating corrupted code snippets in the dungeon
-    const snippets = [
-      { x: 420, y: 150, text: 'ERR_SYNTAX', color: '#ff3b5c' },
-      { x: 910, y: 190, text: 'unexpected EOF', color: '#22d3ee' },
-      { x: 1380, y: 170, text: 'if (true == false)', color: '#a855f7' },
-      { x: 1780, y: 150, text: '0xDEADBEEF', color: '#ff3b5c' },
-      { x: 2220, y: 165, text: 'TypeError: null', color: '#ff3b5c' },
-    ];
-    snippets.forEach((s, idx) => {
-      const t = this.add
-        .text(s.x, s.y, s.text, {
-          fontFamily: '"JetBrains Mono", monospace',
-          fontSize: '10px',
-          color: s.color,
-        })
-        .setAlpha(0.24)
-        .setDepth(-4);
-      this.tweens.add({
-        targets: t,
-        y: s.y - 12,
-        alpha: { from: 0.14, to: 0.38 },
-        duration: 2200 + idx * 320,
-        yoyo: true,
-        repeat: -1,
-        ease: 'Sine.easeInOut',
-      });
-      this.glitchTexts.push(t);
+  showFloatingText(x, y, text, color = '#22f58f') {
+    const label = this.add
+      .text(x, y, text, {
+        fontFamily: '"Press Start 2P", monospace',
+        fontSize: '8px',
+        color,
+        stroke: '#020617',
+        strokeThickness: 3,
+      })
+      .setOrigin(0.5)
+      .setDepth(30);
+
+    this.tweens.add({
+      targets: label,
+      y: y - 34,
+      alpha: 0,
+      duration: 1100,
+      ease: 'Sine.easeOut',
+      onComplete: () => label.destroy(),
     });
+  }
+
+  saveCheckpoint(x, y, labelText = 'CHECKPOINT SAVED') {
+    this.checkpoint = { x, y };
+    this.healBurst.emitParticleAt(x, y, 12);
+    audioManager.playCheckpoint();
+    this.showFloatingText(x, y - 38, labelText, '#22f58f');
   }
 
   bindControls() {
@@ -559,16 +619,27 @@ export default class DungeonScene extends Phaser.Scene {
       e: Phaser.Input.Keyboard.KeyCodes.E,
     });
 
-    // Clear stuck keys when window loses focus
     this.game.events.on('blur', () => {
-      this.input.keyboard.resetKeys();
+      this.input?.keyboard?.resetKeys();
     });
   }
 
   setupRegistryListeners() {
     const onAttemptsChange = (_, value) => {
       this.attempts = { ...(value || {}) };
-      this.syncWorldWithAttempts(true);
+      this.syncWorldState(true);
+    };
+
+    const onCommittedChange = (_, value) => {
+      this.committedLevels = [...(value || [])];
+      this.syncWorldState(true);
+    };
+
+    const onLevelChange = (_, value) => {
+      const nextLevel = Number(value) || 1;
+      if (nextLevel !== this.currentLevel) {
+        this.scene.restart();
+      }
     };
 
     const onInputLockChange = (_, locked) => {
@@ -594,93 +665,121 @@ export default class DungeonScene extends Phaser.Scene {
     };
 
     this.registry.events.on('changedata-attempts', onAttemptsChange);
+    this.registry.events.on('changedata-committedLevels', onCommittedChange);
+    this.registry.events.on('changedata-currentLevel', onLevelChange);
     this.registry.events.on('changedata-inputLocked', onInputLockChange);
     this.registry.events.on('changedata-isPaused', onPausedChange);
     this.registry.events.on('changedata-rebootCounter', onRebootTrigger);
 
     this.events.once('shutdown', () => {
       this.registry.events.off('changedata-attempts', onAttemptsChange);
+      this.registry.events.off('changedata-committedLevels', onCommittedChange);
+      this.registry.events.off('changedata-currentLevel', onLevelChange);
       this.registry.events.off('changedata-inputLocked', onInputLockChange);
       this.registry.events.off('changedata-isPaused', onPausedChange);
       this.registry.events.off('changedata-rebootCounter', onRebootTrigger);
     });
   }
 
-  syncWorldWithAttempts(withEffects = false) {
-    CHALLENGE_ORDER.forEach((id) => {
-      const term = this.terminals[id];
-      const attempt = this.attempts[id];
+  syncWorldState(withEffects = false) {
+    this.levelChallenges.forEach((challenge) => {
+      const term = this.terminals[challenge.id];
       if (!term) return;
-
+      const attempt = this.attempts[challenge.id];
       if (attempt) {
         const isCorrect = Boolean(attempt.correct);
         term.sprite.setTexture(isCorrect ? 'terminal-solved' : 'terminal-patched');
-        term.halo.setFillStyle(isCorrect ? 0x22f58f : 0xfbbf24, 0.22);
-        term.badgeText.setText(isCorrect ? '[E] VIEW LOG (OK)' : '[E] VIEW LOG');
+        term.halo.setFillStyle(isCorrect ? 0x22f58f : 0xfbbf24, 0.24);
+        term.badgeText.setText(isCorrect ? '[E] LOG (OK)' : '[E] LOG');
         term.badgeBg.setStrokeStyle(2, isCorrect ? 0x22f58f : 0xfbbf24, 1);
 
-        if (withEffects && this.gates[id] && !this.gates[id].open) {
-          this.openGate(id);
-          this.healBurst.emitParticleAt(term.meta.terminalX, term.meta.terminalY - 30, 18);
-        } else if (this.gates[id] && !this.gates[id].open) {
-          this.openGate(id, true);
+        // Whenever the player fixes/attempts a terminal, update the active checkpoint to that spot
+        if (withEffects && !this.checkpointedTerminals.has(challenge.id)) {
+          this.checkpointedTerminals.add(challenge.id);
+          this.saveCheckpoint(term.x, term.y - 42, 'CHECKPOINT SAVED');
+        } else if (!withEffects) {
+          this.checkpointedTerminals.add(challenge.id);
         }
       } else {
         term.sprite.setTexture('terminal-corrupted');
-        term.halo.setFillStyle(term.meta.accentInt, 0.14);
-        term.badgeText.setText('[E] DEBUG NODE');
+        term.halo.setFillStyle(term.meta.accentInt, 0.16);
+        term.badgeText.setText(`[E] ${term.meta.short} TERMINAL`);
         term.badgeBg.setStrokeStyle(2, term.meta.accentInt, 1);
       }
     });
 
-    if (areAllChallengesAttempted(this.attempts) && !this.worldRestored) {
-      this.restoreWorld(withEffects);
+    const levelCleared = areLevelChallengesAttempted(
+      this.allChallenges,
+      this.currentLevel,
+      this.attempts
+    );
+    const levelCommitted = this.committedLevels.includes(this.currentLevel);
+
+    this.commitReady = levelCleared && !levelCommitted;
+
+    if (levelCommitted) {
+      this.commitSprite.setTexture('commit-pushed');
+      this.commitHalo.setFillStyle(0x22d3ee, 0.26);
+      this.commitLabel.setText('PUSHED!').setColor('#22d3ee');
+
+      // Update checkpoint when the player commits on this level
+      if (withEffects && !this.commitCheckpointed) {
+        this.commitCheckpointed = true;
+        this.saveCheckpoint(this.commitX, this.commitY - 42, 'COMMIT CHECKPOINT');
+      }
+
+      if (!this.portalUnlocked) {
+        this.unlockPortal(withEffects);
+      }
+    } else if (levelCleared) {
+      this.commitSprite.setTexture('commit-ready');
+      this.commitHalo.setFillStyle(0x22f58f, 0.3);
+      this.commitLabel.setText('READY TO PUSH').setColor('#22f58f');
+      if (withEffects) {
+        this.healBurst.emitParticleAt(this.commitX, this.commitY - 30, 14);
+      }
+    } else {
+      this.commitSprite.setTexture('commit-locked');
+      this.commitHalo.setFillStyle(0x475569, 0.12);
+      this.commitLabel.setText('CLEAR NODES').setColor('#94a3b8');
     }
   }
 
-  openGate(challengeId, silent = false) {
-    const gate = this.gates[challengeId];
-    if (!gate || gate.open) return;
-    gate.open = true;
-    if (!silent) {
-      audioManager.playGateOpen();
-    }
-    this.tweens.add({
-      targets: gate.beam,
-      alpha: 0,
-      scaleY: 0,
-      duration: silent ? 1 : 450,
-      onComplete: () => {
-        gate.beam.disableBody(true, true);
-      },
-    });
-    gate.label.setText('OPEN').setColor('#22f58f');
-  }
-
-  restoreWorld(withEffects = false) {
-    this.worldRestored = true;
+  unlockPortal(withEffects = false) {
+    this.portalUnlocked = true;
     this.portalSprite.setTexture('portal-active');
-    this.portalHalo.setFillStyle(0x22f58f, 0.28);
-    this.portalLabel.setText('ENTER CORE →').setColor('#22f58f');
+    this.portalHalo.setFillStyle(0x22f58f, 0.32);
+    this.portalLabel
+      .setText(this.currentLevel >= 10 ? 'FINISH CORE →' : `LVL ${this.currentLevel + 1} →`)
+      .setColor('#22f58f');
     this.corruptionOverlay.setFillStyle(0x22f58f, 0.04);
 
     if (withEffects) {
-      this.cameras.main.flash(450, 34, 245, 143, false);
-      this.healBurst.emitParticleAt(this.portalX, this.portalY - 40, 32);
+      audioManager.playGateOpen();
+      this.cameras.main.flash(360, 34, 245, 143, false);
+      this.healBurst.emitParticleAt(this.portalX, this.portalY - 40, 28);
     }
   }
 
-  onHitHazard() {
+  /**
+   * Immediately deduct 1 life (out of 3).
+   * If lives remain (> 0): instant teleport back to the last checkpoint with glitch flash,
+   * teleport particles, SFX, and 1.5 seconds of invulnerability frames.
+   * If lives hit 0: trigger Game Over immediately.
+   */
+  onHitHazard(fromEnemy = false) {
     if (this.isDead || this.inputLocked || this.isPaused) return;
     const now = this.time.now;
     if (now < this.invulnerableUntil) return;
 
-    this.invulnerableUntil = now + 1100;
+    this.invulnerableUntil = now + INVULNERABLE_MS;
     this.hp = Math.max(0, this.hp - 1);
-    audioManager.playDamage();
-    this.glitchBurst.emitParticleAt(this.player.x, this.player.y, 20);
-    this.cameras.main.shake(180, 0.012);
-    this.cameras.main.flash(140, 255, 59, 92, false);
+    this.game.registry.set('hp', this.hp);
+
+    // Burst at impact site
+    this.glitchBurst.emitParticleAt(this.player.x, this.player.y, 24);
+    this.cameras.main.shake(200, 0.015);
+    this.cameras.main.flash(180, 255, 59, 92, false);
     this.emitHealth();
 
     if (this.hp <= 0) {
@@ -694,27 +793,50 @@ export default class DungeonScene extends Phaser.Scene {
       return;
     }
 
-    // Bounce back to safe checkpoint
+    // Play glitch teleport SFX & immediately warp back to last checkpoint
+    if (fromEnemy) {
+      audioManager.playTeleportGlitch();
+    } else {
+      audioManager.playDamage();
+    }
+
     this.player.setPosition(this.checkpoint.x, this.checkpoint.y);
-    this.player.setVelocity(0, -140);
+    this.player.setVelocity(0, 0);
+    this.teleportBurst.emitParticleAt(this.checkpoint.x, this.checkpoint.y, 22);
+    this.cameras.main.flash(140, 34, 211, 238, false);
+    this.showFloatingText(
+      this.checkpoint.x,
+      this.checkpoint.y - 36,
+      fromEnemy ? 'GLITCH WARP!' : '-1 LIFE',
+      '#22d3ee'
+    );
+
+    // ~1.5s invulnerability flicker so player can't be hit immediately on spawn
+    this.tweens.killTweensOf(this.player);
+    this.player.setTint(0x22d3ee);
     this.tweens.add({
       targets: this.player,
-      alpha: { from: 0.35, to: 1 },
-      duration: 120,
-      repeat: 7,
+      alpha: { from: 0.25, to: 1 },
+      duration: 115,
+      repeat: 12,
       yoyo: true,
-      onComplete: () => this.player.setAlpha(1),
+      onComplete: () => {
+        this.player.setAlpha(1);
+        this.player.clearTint();
+      },
     });
   }
 
   rebootAtCheckpoint() {
     this.isDead = false;
     this.hp = MAX_HP;
-    this.invulnerableUntil = this.time.now + 800;
+    this.game.registry.set('hp', this.hp);
+    this.invulnerableUntil = this.time.now + INVULNERABLE_MS;
     this.player.clearTint();
     this.player.setAlpha(1);
     this.player.setPosition(this.checkpoint.x, this.checkpoint.y);
     this.player.setVelocity(0, 0);
+    this.teleportBurst.emitParticleAt(this.checkpoint.x, this.checkpoint.y, 20);
     this.emitHealth();
   }
 
@@ -725,19 +847,61 @@ export default class DungeonScene extends Phaser.Scene {
   }
 
   emitSector(sector) {
-    if (this.currentSector !== sector) {
-      this.currentSector = sector;
-      if (this.callbacks?.onSectorChange) {
-        this.callbacks.onSectorChange(sector);
-      }
+    if (this.callbacks?.onSectorChange) {
+      this.callbacks.onSectorChange(sector);
     }
+  }
+
+  updateEnemies(dt) {
+    if (this.inputLocked || this.isPaused) {
+      return;
+    }
+
+    this.enemies.forEach((enemy) => {
+      const distX = this.player.x - enemy.sprite.x;
+      const distY = Math.abs(this.player.y - enemy.sprite.y);
+      const canChase =
+        enemy.chaseRange > 0 && Math.abs(distX) <= enemy.chaseRange && distY <= 120;
+
+      enemy.isChasing = canChase;
+      enemy.alert.setVisible(canChase);
+
+      let moveDir = enemy.dir;
+      let moveSpeed = enemy.speed;
+
+      if (canChase) {
+        moveDir = distX >= 0 ? 1 : -1;
+        moveSpeed = enemy.speed * 1.22;
+      }
+
+      const nextX = enemy.sprite.x + moveDir * moveSpeed * dt;
+      const minBound = canChase ? enemy.leashMinX : enemy.minX;
+      const maxBound = canChase ? enemy.leashMaxX : enemy.maxX;
+
+      if (nextX <= minBound) {
+        enemy.sprite.x = minBound;
+        enemy.dir = 1;
+      } else if (nextX >= maxBound) {
+        enemy.sprite.x = maxBound;
+        enemy.dir = -1;
+      } else {
+        enemy.sprite.x = nextX;
+        if (!canChase) {
+          enemy.dir = moveDir;
+        }
+      }
+
+      enemy.sprite.setFlipX(moveDir < 0);
+      enemy.alert.setPosition(enemy.sprite.x, enemy.sprite.y - 24);
+    });
   }
 
   update(time, delta) {
     if (this.isPaused || this.isDead) return;
 
-    // Update moving data bridges
     const dt = delta / 1000;
+
+    // Moving data bridges
     this.movingPlatforms.forEach((mp) => {
       mp.prevX = mp.sprite.x;
       mp.sprite.x += mp.dir * mp.speed * dt;
@@ -748,7 +912,6 @@ export default class DungeonScene extends Phaser.Scene {
         mp.sprite.x = mp.minX;
         mp.dir = 1;
       }
-      // Carry player horizontally if standing on top of the bridge
       const pb = this.player.body;
       const mb = mp.sprite.body;
       const onTop =
@@ -760,44 +923,34 @@ export default class DungeonScene extends Phaser.Scene {
       }
     });
 
-    // Determine sector
-    if (this.player.x > 1890) {
-      this.emitSector('SECTOR 03');
-    } else if (this.player.x > 990) {
-      this.emitSector('SECTOR 02');
-    } else {
-      this.emitSector('SECTOR 01');
-    }
+    this.updateEnemies(dt);
 
-    // Activate checkpoints
+    // Checkpoints beacons along corridors
     this.checkpointSprites.forEach((cp) => {
       if (!cp.activated && Math.abs(this.player.x - cp.x) < 42) {
         cp.activated = true;
         cp.sprite.setTexture('checkpoint-on');
-        this.checkpoint = { x: cp.x, y: cp.y - 42 };
-        this.healBurst.emitParticleAt(cp.x, cp.y - 24, 12);
-        audioManager.playOptionTick();
+        this.saveCheckpoint(cp.x, cp.y - 42, 'CHECKPOINT SAVED');
       }
     });
 
-    // Fall into abyss check
+    // Fall into void check
     if (this.player.y > WORLD_HEIGHT + 80) {
-      this.onHitHazard();
+      this.onHitHazard(false);
       return;
     }
 
-    // Detect nearby terminals
-    this.updateTerminalProximity();
+    this.updateProximity();
 
-    // Detect exit portal interaction when all 3 challenges are attempted
-    if (this.worldRestored && !this.portalTriggered && !this.inputLocked) {
+    // Exit portal check (only active AFTER level commit!)
+    if (this.portalUnlocked && !this.portalTriggered && !this.inputLocked) {
       const dist = Phaser.Math.Distance.Between(
         this.player.x,
         this.player.y,
         this.portalX,
         this.portalY - 36
       );
-      if (dist < 46) {
+      if (dist < 48) {
         this.portalTriggered = true;
         this.player.setVelocityX(0);
         if (this.callbacks?.onPortalEnter) {
@@ -807,7 +960,6 @@ export default class DungeonScene extends Phaser.Scene {
       }
     }
 
-    // Stop movement processing when React modal/terminal is open
     if (this.inputLocked) {
       this.player.setVelocityX(0);
       if (this.player.anims.currentAnim?.key !== 'hero-idle') {
@@ -829,7 +981,7 @@ export default class DungeonScene extends Phaser.Scene {
     }
     this.player.setVelocityX(vx);
 
-    // Grounded, coyote time, and jump buffering
+    // Coyote time + jump buffer
     const grounded = this.player.body.blocked.down || this.player.body.touching.down;
     if (grounded) {
       if (!this.wasGrounded) {
@@ -861,7 +1013,7 @@ export default class DungeonScene extends Phaser.Scene {
       this.dustEmitter.emitParticleAt(this.player.x, this.player.body.bottom - 2, 6);
     }
 
-    // Player animation state
+    // Animations
     if (!grounded) {
       this.player.stop();
       this.player.setTexture(this.player.body.velocity.y < 0 ? 'player-jump' : 'player-fall');
@@ -873,45 +1025,60 @@ export default class DungeonScene extends Phaser.Scene {
         this.lastStepAt = time;
         audioManager.playStep();
       }
-    } else {
-      if (this.player.anims.currentAnim?.key !== 'hero-idle') {
-        this.player.play('hero-idle', true);
-      }
+    } else if (this.player.anims.currentAnim?.key !== 'hero-idle') {
+      this.player.play('hero-idle', true);
     }
 
-    // Interact with nearby terminal
-    if (Phaser.Input.Keyboard.JustDown(this.keys.e) && this.nearbyTerminalId) {
-      audioManager.playTerminalOpen();
-      if (this.callbacks?.onOpenTerminal) {
-        this.callbacks.onOpenTerminal(this.nearbyTerminalId);
+    // Interact with Git Commit Terminal or Challenge Terminal
+    if (Phaser.Input.Keyboard.JustDown(this.keys.e)) {
+      if (this.nearCommitTerminal && this.commitReady) {
+        if (this.callbacks?.onCommitLevel) {
+          this.callbacks.onCommitLevel();
+        }
+      } else if (this.nearbyTerminalId) {
+        audioManager.playTerminalOpen();
+        if (this.callbacks?.onOpenTerminal) {
+          this.callbacks.onOpenTerminal(this.nearbyTerminalId);
+        }
       }
     }
   }
 
-  updateTerminalProximity() {
+  updateProximity() {
     let closestId = null;
-    let closestDist = 72;
+    let closestDist = 74;
 
-    CHALLENGE_ORDER.forEach((id) => {
-      const term = this.terminals[id];
+    this.levelChallenges.forEach((challenge) => {
+      const term = this.terminals[challenge.id];
       if (!term) return;
       const dist = Phaser.Math.Distance.Between(
         this.player.x,
         this.player.y,
-        term.meta.terminalX,
-        term.meta.terminalY - 24
+        term.x,
+        term.y - 24
       );
       if (dist < closestDist) {
         closestDist = dist;
-        closestId = id;
+        closestId = challenge.id;
       }
-      term.promptContainer.setVisible(dist < 72 && !this.inputLocked);
+      term.promptContainer.setVisible(dist < 74 && !this.inputLocked);
     });
 
-    if (closestId !== this.nearbyTerminalId) {
-      this.nearbyTerminalId = closestId;
+    const commitDist = Phaser.Math.Distance.Between(
+      this.player.x,
+      this.player.y,
+      this.commitX,
+      this.commitY - 26
+    );
+    const nearCommit = commitDist < 80 && this.commitReady && !this.inputLocked;
+    this.nearCommitTerminal = nearCommit;
+    this.commitPrompt.setVisible(nearCommit);
+
+    const emittedId = nearCommit ? null : closestId;
+    if (emittedId !== this.nearbyTerminalId) {
+      this.nearbyTerminalId = emittedId;
       if (this.callbacks?.onNearbyTerminalChange) {
-        this.callbacks.onNearbyTerminalChange(closestId);
+        this.callbacks.onNearbyTerminalChange(emittedId);
       }
     }
   }

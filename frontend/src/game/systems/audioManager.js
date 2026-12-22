@@ -257,12 +257,55 @@ class AudioManager {
     this.playTone(150, 'sawtooth', 0.2, 0.24, now, this.sfxGain, 800);
   }
 
+  playTeleportGlitch() {
+    if (this.muted || !this.ensureContext()) return;
+    const now = this.ctx.currentTime;
+    // Glitch hit + warp swoosh back to checkpoint
+    this.playNoise(0.16, 0.24, now, this.sfxGain);
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(640, now);
+    osc.frequency.exponentialRampToValueAtTime(110, now + 0.14);
+    osc.frequency.exponentialRampToValueAtTime(420, now + 0.26);
+    gain.gain.setValueAtTime(0.22, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
+    osc.connect(gain);
+    gain.connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.3);
+  }
+
+  playCheckpoint() {
+    if (this.muted || !this.ensureContext()) return;
+    const now = this.ctx.currentTime;
+    this.playTone(587.33, 'triangle', 0.08, 0.15, now, this.sfxGain);
+    this.playTone(880, 'triangle', 0.14, 0.16, now + 0.07, this.sfxGain);
+  }
+
   playGateOpen() {
     if (this.muted || !this.ensureContext()) return;
     const now = this.ctx.currentTime;
     this.playTone(220, 'triangle', 0.15, 0.2, now, this.sfxGain);
     this.playTone(330, 'triangle', 0.18, 0.2, now + 0.08, this.sfxGain);
     this.playTone(440, 'triangle', 0.25, 0.2, now + 0.16, this.sfxGain);
+  }
+
+  playCommitPush() {
+    if (this.muted || !this.ensureContext()) return;
+    const now = this.ctx.currentTime;
+    const notes = [392.0, 523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((n, idx) => {
+      this.playTone(n, 'triangle', 0.14, 0.2, now + idx * 0.06, this.sfxGain, 3200);
+    });
+  }
+
+  playLevelAdvance() {
+    if (this.muted || !this.ensureContext()) return;
+    const now = this.ctx.currentTime;
+    this.playTone(440, 'square', 0.09, 0.16, now, this.sfxGain, 2600);
+    this.playTone(659.25, 'square', 0.12, 0.16, now + 0.08, this.sfxGain, 2800);
+    this.playTone(880, 'triangle', 0.22, 0.2, now + 0.16, this.sfxGain);
   }
 
   playVictory() {

@@ -7,27 +7,32 @@ import {
   Home,
   Sparkles,
 } from 'lucide-react';
-import { CHALLENGE_ORDER } from '../game/systems/challengeManager.js';
+import { getCategoryMeta } from '../game/systems/challengeManager.js';
 
 export default function VictoryScreen({
   playerName,
   finalScore,
+  maxScore,
+  committedLevels,
   attempts,
   challenges,
   onOpenLeaderboard,
   onPlayAgain,
   onMainMenu,
 }) {
-  const rankLabel =
-    finalScore >= 300
-      ? 'S-RANK · MASTER DEBUGGER'
-      : finalScore >= 200
-      ? 'A-RANK · SENIOR PATCHER'
-      : finalScore >= 100
-      ? 'B-RANK · JUNIOR DEBUGGER'
-      : 'C-RANK · SURVIVOR';
+  const safeMax = maxScore > 0 ? maxScore : Math.max(finalScore, 100);
+  const ratio = finalScore / safeMax;
 
-  const correctCount = CHALLENGE_ORDER.filter((id) => attempts[id]?.correct).length;
+  const rankLabel =
+    ratio >= 0.9
+      ? 'S-RANK · STAFF ENGINEER'
+      : ratio >= 0.7
+      ? 'A-RANK · SENIOR DEBUGGER'
+      : ratio >= 0.45
+      ? 'B-RANK · JUNIOR PATCHER'
+      : 'C-RANK · INTERN SURVIVOR';
+
+  const correctCount = challenges.filter((c) => attempts[c.id]?.correct).length;
 
   return (
     <div className="relative w-full h-full flex items-center justify-center overflow-hidden bg-[#040712] p-4">
@@ -42,62 +47,64 @@ export default function VictoryScreen({
       <div className="absolute inset-0 crt-scanlines" />
       <div className="absolute inset-0 crt-vignette" />
 
-      <div className="relative z-10 w-full max-w-xl bg-[#071024]/95 border-2 border-emerald-400 pixel-box-green p-6 sm:p-8 text-center space-y-5">
-        {/* Badge */}
-        <div className="inline-flex items-center gap-2 px-3 py-1 bg-emerald-500/20 border border-emerald-400/60 text-emerald-300 text-[10px] uppercase tracking-[0.2em]">
+      <div className="relative z-10 w-full max-w-2xl max-h-[94vh] flex flex-col bg-[#071024]/95 border-2 border-emerald-400 pixel-box-green p-6 sm:p-7 text-center space-y-4">
+        <div className="inline-flex self-center items-center gap-2 px-3 py-1 bg-emerald-500/20 border border-emerald-400/60 text-emerald-300 text-[10px] uppercase tracking-[0.2em]">
           <Sparkles className="w-3.5 h-3.5" />
-          <span>The Last Commit Restored</span>
+          <span>The Last Commit Pushed</span>
         </div>
 
-        {/* Title */}
         <div>
           <h1 className="font-pixel text-2xl sm:text-3xl text-emerald-400 neon-text-green leading-tight">
-            WORLD RESTORED
+            PRODUCTION SAVED
           </h1>
           <p className="mt-2 text-xs sm:text-sm text-cyan-200">
-            Developer: <span className="font-semibold text-white">{playerName}</span>
+            Developer: <span className="font-semibold text-white">{playerName}</span> ·{' '}
+            <span className="text-emerald-300">{committedLevels?.length ?? 10}/10 Levels Committed</span>
           </p>
         </div>
 
-        {/* Final Score Card */}
         <div className="bg-[#040a1a] border-2 border-cyan-400/45 py-4 px-5 space-y-1.5">
           <p className="text-[10px] uppercase tracking-[0.22em] text-slate-400">
             Final Verified Score
           </p>
           <p className="font-pixel text-3xl sm:text-4xl text-emerald-400 neon-text-green">
             {finalScore}
-            <span className="text-base text-slate-500"> / 300</span>
+            <span className="text-base text-slate-500"> / {safeMax}</span>
           </p>
           <p className="text-[11px] font-semibold text-amber-300 tracking-wider pt-1">
-            {rankLabel} ({correctCount}/3 Nodes Fixed)
+            {rankLabel} ({correctCount}/{challenges.length} Nodes Passed)
           </p>
         </div>
 
-        {/* Challenge Breakdown */}
-        <div className="space-y-2 text-left">
-          {CHALLENGE_ORDER.map((id) => {
-            const att = attempts[id];
-            const ch = challenges.find((c) => c.id === id);
+        {/* Scrollable Challenge Breakdown */}
+        <div className="max-h-48 overflow-y-auto cyber-scroll space-y-1.5 text-left pr-1">
+          {challenges.map((ch) => {
+            const att = attempts[ch.id];
+            const meta = getCategoryMeta(ch.category);
             return (
               <div
-                key={id}
-                className={`flex items-center justify-between px-3.5 py-2 border text-xs ${
+                key={ch.id}
+                className={`flex items-center justify-between px-3 py-1.5 border text-xs ${
                   att?.correct
                     ? 'bg-emerald-950/50 border-emerald-400/50 text-emerald-200'
-                    : 'bg-rose-950/45 border-rose-400/50 text-rose-200'
+                    : 'bg-rose-950/45 border-rose-400/40 text-rose-200'
                 }`}
               >
-                <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex items-center gap-2 min-w-0">
                   {att?.correct ? (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                   ) : (
-                    <XCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                    <XCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
                   )}
-                  <span className="truncate font-medium">
-                    {ch?.title || id.toUpperCase()}
+                  <span className="text-[10px] text-slate-400 shrink-0">
+                    L{ch.level ?? 1}
+                  </span>
+                  <span className="truncate font-medium">{ch.title}</span>
+                  <span className="hidden sm:inline text-[9px] uppercase text-slate-400 shrink-0">
+                    {meta.short}
                   </span>
                 </div>
-                <span className="font-pixel text-[10px] shrink-0 ml-2">
+                <span className="font-pixel text-[9px] shrink-0 ml-2">
                   +{att?.awardedPoints ?? 0}
                 </span>
               </div>
@@ -105,7 +112,6 @@ export default function VictoryScreen({
           })}
         </div>
 
-        {/* Action Buttons */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
           <button
             type="button"
@@ -129,7 +135,7 @@ export default function VictoryScreen({
         <button
           type="button"
           onClick={onMainMenu}
-          className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-cyan-300 transition cursor-pointer"
+          className="inline-flex self-center items-center gap-1.5 text-xs text-slate-400 hover:text-cyan-300 transition cursor-pointer"
         >
           <Home className="w-3.5 h-3.5" />
           <span>Return to Main Menu</span>
